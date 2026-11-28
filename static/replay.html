@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOCAL ONVIF NVR // 全天候连续回放 Pro</title>
+  <style>
+    :root {
+      --bg: #0f1216;
+      --panel: #161b22;
+      --panel-2: #1c222b;
+      --border: #2a323e;
+      --ink: #edf2f7;
+      --muted: #8b95a5;
+      --amber: #e68a2e;
+      --green: #38b27b;
+      --crimson: #d94848;
+      --cyan: #4fa8d8;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Topbar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pro-badge {
+      background: rgba(230, 138, 46, 0.16);
+      border: 1px solid var(--amber);
+      color: #f6b98e;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: var(--mono);
+    }
+
+    .btn {
+      background: var(--panel-2);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      transition: background 0.14s, border-color 0.14s;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: #242c38; border-color: #3e4a5c; }
+    .btn.sm { padding: 4px 9px; font-size: 11px; }
+    .btn.active { background: rgba(56, 178, 123, 0.18); border-color: var(--green); color: #7be2b0; }
+    .btn.amber { background: rgba(230, 138, 46, 0.16); border-color: var(--amber); color: #f6b98e; }
+    .btn.amber:hover { background: rgba(230, 138, 46, 0.28); }
+    .btn.crimson { background: rgba(217, 72, 72, 0.16); border-color: var(--crimson); color: #f48c8c; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .day-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .day-pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+      text-align: left;
+    }
+
+    .day-pill strong { color: var(--ink); font-family: var(--mono); font-size: 12px; }
+    .day-pill span { font-size: 10px; font-family: var(--mono); }
+    .day-pill.active {
+      border-color: var(--amber);
+      background: rgba(230, 138, 46, 0.14);
+    }
+
+    .quota-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      color: var(--muted);
+    }
+
+    .quota-pill strong { color: var(--ink); }
+
+    /* Stats Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      padding: 8px 16px;
+      background: #12161c;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--ink); }
+    .kpi-val.hot { color: var(--amber); }
+
+    /* Main Split */
+    .main-area {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      overflow: hidden;
+    }
+
+    .player-stage {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 12px 16px 8px;
+      gap: 10px;
+    }
+
+    .video-box {
+      flex: 1;
+      min-height: 0;
+      background: #050709;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .video-box.motion-active {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 1px rgba(230, 138, 46, 0.35);
+    }
+
+    .video-box video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .hud-tl {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+
+    .hud-badge {
+      background: rgba(15, 18, 22, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      backdrop-filter: blur(4px);
+    }
+
+    .hud-badge.motion {
+      background: rgba(230, 138, 46, 0.88);
+      border-color: #f6b98e;
+      color: #0f1216;
+      font-weight: 700;
+    }
+
+    .empty-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(9, 12, 16, 0.9);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    /* Controls Bar */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      flex-shrink: 0;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+
+    .seg button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 4px 8px;
+      font-size: 11px;
+      font-family: var(--mono);
+      cursor: pointer;
+    }
+
+    .seg button.active {
+      background: var(--panel-2);
+      color: var(--amber);
+      font-weight: 700;
+    }
+
+    /* Side Clusters & Events */
+    .side-panel {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .side-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .side-tabs button {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 10px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .side-tabs button.active {
+      color: var(--amber);
+      border-bottom-color: var(--amber);
+      background: rgba(230, 138, 46, 0.06);
+    }
+
+    .cluster-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .cluster-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--amber);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.14s, background 0.14s;
+    }
+
+    .cluster-item:hover { background: #232a35; border-color: var(--amber); }
+    .cluster-item.ptz { border-left-color: var(--cyan); }
+    .cluster-item.snapshot { border-left-color: var(--green); }
+    .cluster-item.record { border-left-color: #a371f7; }
+
+    .cluster-top {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .cluster-title { font-size: 12px; color: var(--ink); font-weight: 600; }
+
+    /* Bottom Timeline */
+    .timeline-dock {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 8px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .tl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .tl-legend {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .leg-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .tl-canvas-wrap {
+      position: relative;
+      height: 98px;
+      background: #0b0e12;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    #timelineCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .tl-tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: rgba(15, 18, 22, 0.94);
+      border: 1px solid var(--amber);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      z-index: 99;
+      display: none;
+      white-space: nowrap;
+    }
+
+    .overview-wrap {
+      position: relative;
+      height: 16px;
+      background: #0b0e12;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    #overviewCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 140px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1f252e;
+      border: 1px solid var(--amber);
+      color: var(--ink);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 12px;
+      z-index: 200;
+      display: none;
+    }
+
+    @media (max-width: 980px) {
+      .main-area { grid-template-columns: 1fr; }
+      .side-panel { display: none; }
+      .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-row">
+      <a class="btn sm" href="/">← 返回实时监控</a>
+      <div class="brand">
+        <span>LOCAL ONVIF NVR // FULL REPLAY</span>
+        <span class="pro-badge">PRO 连续回放</span>
+      </div>
+    </div>
+
+    <div class="day-tabs" id="dayTabs"></div>
+
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <div class="quota-pill" id="quotaPill">连录存储: <strong>--</strong></div>
+      <button class="btn sm" onclick="loadTimeline(currentDate, true)">🔄 刷新最新切片</button>
+    </div>
+  </header>
+
+  <section class="stats-strip">
+    <div class="kpi"><span class="kpi-label">当日覆盖</span><span class="kpi-val" id="kpiCoverage">--</span></div>
+    <div class="kpi"><span class="kpi-label">移动活跃累计</span><span class="kpi-val hot" id="kpiActive">--</span></div>
+    <div class="kpi"><span class="kpi-label">最活跃时段</span><span class="kpi-val" id="kpiPeakHour">--</span></div>
+    <div class="kpi"><span class="kpi-label">最高峰值 / 缺口</span><span class="kpi-val" id="kpiPeakGap">--</span></div>
+    <div class="kpi"><span class="kpi-label">当日空间占用</span><span class="kpi-val" id="kpiDayMb">--</span></div>
+  </section>
+
+  <main class="main-area">
+    <section class="player-stage">
+      <div class="video-box" id="videoBox">
+        <video id="player" controls playsinline preload="auto"></video>
+        <div class="hud-tl">
+          <div class="hud-badge" id="hudClock">--:--:--</div>
+          <div class="hud-badge" id="hudSegInfo">等待加载...</div>
+          <div class="hud-badge motion" id="hudMotion" style="display:none;">⚡ 移动活跃</div>
+        </div>
+        <div class="empty-overlay" id="emptyOverlay" style="display:none;">
+          <div style="font-size:24px;">📼</div>
+          <div id="emptyText">当前日期暂无连续录像切片</div>
+          <div style="font-size:12px;color:var(--muted);">开启 Full Replay 后，后台每满整分钟（60 秒）会自动生成并入库一个 1080p MP4 切片。</div>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="ctrl-group">
+          <button class="btn sm" onclick="jumpSeg(-1)">⏮ 上一段</button>
+          <button class="btn sm" onclick="seekRelative(-30)">-30s</button>
+          <button class="btn sm" onclick="seekRelative(-5)">-5s</button>
+          <button class="btn sm amber" id="playPauseBtn" onclick="togglePlay()">▶ 播放</button>
+          <button class="btn sm" onclick="seekRelative(5)">+5s</button>
+          <button class="btn sm" onclick="seekRelative(30)">+30s</button>
+          <button class="btn sm" onclick="jumpSeg(1)">下一段 ⏭</button>
+          <button class="btn sm amber" onclick="jumpNextMotion()">⚡ 下个移动点</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="seg" id="speedSeg">
+            <button onclick="setSpeed(0.5, this)">0.5x</button>
+            <button class="active" onclick="setSpeed(1, this)">1x</button>
+            <button onclick="setSpeed(2, this)">2x</button>
+            <button onclick="setSpeed(4, this)">4x</button>
+            <button onclick="setSpeed(8, this)">8x</button>
+          </div>
+          <button class="btn sm" id="skipIdleBtn" onclick="toggleSkipIdle()" title="开启后自动跳过长时间静止画面，直达下一个移动时刻">🎯 只看移动</button>
+          <button class="btn sm" onclick="snapFrame()">📷 截图</button>
+        </div>
+
+        <div class="ctrl-group">
+          <button class="btn sm" onclick="markClipEdge('start')">[ 设为起点</button>
+          <button class="btn sm" onclick="markClipEdge('end')">设为终点 ]</button>
+          <button class="btn sm amber" id="exportBtn" onclick="exportClip()" disabled>✂️ 导出剪辑</button>
+          <span id="clipRangeText" style="font-family:var(--mono);font-size:11px;color:var(--muted);">未选区间</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <div class="side-tabs">
+        <button class="active" onclick="switchSideTab('clusters', this)">⚡ 移动高光 (<span id="clusterCount">0</span>)</button>
+        <button onclick="switchSideTab('events', this)">📋 事件锚点 (<span id="eventCount">0</span>)</button>
+      </div>
+      <div class="cluster-list" id="sideList">
+        <div style="text-align:center;color:var(--muted);padding:24px 10px;font-size:12px;">正在分析移动时间轴...</div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="timeline-dock">
+    <div class="tl-head">
+      <div class="tl-legend">
+        <span><span class="leg-dot" style="background:#1f5373;"></span>正常连录</span>
+        <span><span class="leg-dot" style="background:#e68a2e;"></span>移动高亮热区</span>
+        <span><span class="leg-dot" style="background:#d94848;"></span>高强度动作</span>
+        <span><span class="leg-dot" style="background:#151a22;border:1px solid #2e3745;"></span>断联/未录缺口</span>
+        <span style="color:var(--ink);font-family:var(--mono);">视野：<strong id="viewWindowText">00:00 ~ 24:00</strong></span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn sm" onclick="panTimeline(-0.25)">◀ 左移</button>
+        <div class="seg" id="zoomSeg">
+          <button class="active" onclick="setZoomHours(24, this)">24h</button>
+          <button onclick="setZoomHours(4, this)">4h</button>
+          <button onclick="setZoomHours(1, this)">1h</button>
+          <button onclick="setZoomHours(0.25, this)">15m</button>
+        </div>
+        <button class="btn sm" onclick="panTimeline(0.25)">右移 ▶</button>
+      </div>
+    </div>
+
+    <div class="tl-canvas-wrap" id="tlWrap">
+      <canvas id="timelineCanvas"></canvas>
+    </div>
+
+    <div class="overview-wrap" id="overviewWrap" title="点击或拖动全天缩略条平移放大视野">
+      <canvas id="overviewCanvas"></canvas>
+    </div>
+  </footer>
+
+  <div class="tl-tooltip" id="tlTooltip"></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const player = document.getElementById("player");
+    const tlCanvas = document.getElementById("timelineCanvas");
+    const tlCtx = tlCanvas.getContext("2d");
+    const ovCanvas = document.getElementById("overviewCanvas");
+    const ovCtx = ovCanvas.getContext("2d");
+
+    let daysData = [];
+    let currentDate = "";
+    let timeline = null; // { day_start, day_end, threshold_pct, segments, events, stats }
+    let motionClusters = [];
+    let currentSegIdx = -1;
+    let currentWallTs = null;
+    let pendingLocalOffset = null;
+    let currentSpeed = 1;
+    let skipIdle = false;
+    let lastIdleJumpCooldown = 0;
+    let sideTab = "clusters";
+
+    // Timeline viewport in wall-clock epoch seconds
+    let viewStartTs = 0;
+    let viewEndTs = 86400;
+    let isScrubbing = false;
+    let isOverviewPanning = false;
+
+    // Export clip markers
+    let clipStartTs = null;
+    let clipEndTs = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function localDateStr(d = new Date()) {
+      return d.getFullYear() + "-" +
+        String(d.getMonth() + 1).padStart(2, "0") + "-" +
+        String(d.getDate()).padStart(2, "0");
+    }
+
+    function fmtClock(ts) {
+      if (!ts) return "--:--:--";
+      const d = new Date(ts * 1000);
+      return d.toLocaleTimeString("zh-CN", { hour12: false });
+    }
+
+    function fmtDur(sec) {
+      sec = Math.max(0, Math.round(sec || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${s}s`;
+      return `${s}s`;
+    }
+
+    async function bootReplay() {
+      try {
+        const res = await fetch("/api/replay/days");
+        const data = await res.json();
+        daysData = data.days || [];
+        renderQuotaPill(data.continuous);
+        renderDayTabs();
+        const firstWithSeg = daysData.find(d => d.segment_count > 0);
+        const initDate = (firstWithSeg || daysData[0] || {}).date_str || localDateStr();
+        await loadTimeline(initDate, false);
+      } catch (e) {
+        showToast("加载回放列表失败");
+      }
+      requestAnimationFrame(drawLoop);
+    }
+
+    function renderQuotaPill(c) {
+      if (!c) return;
+      const el = document.getElementById("quotaPill");
+      el.innerHTML =
+        `连录 <strong>${c.total_gb}/${c.max_gb} GB</strong> (${c.usage_pct}%) · ` +
+        `约 <strong>${c.est_gb_per_day} GB/天</strong> · 盘余 <strong>${c.disk_free_gb} GB</strong>`;
+    }
+
+    function renderDayTabs() {
+      const wrap = document.getElementById("dayTabs");
+      wrap.innerHTML = "";
+      const todayStr = localDateStr();
+      daysData.forEach((d, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "day-pill" + (d.date_str === currentDate ? " active" : "");
+        const tag = d.date_str === todayStr ? "今天" : idx === 1 ? "昨天" : d.date_str.slice(5);
+        btn.innerHTML = `<strong>${tag} · ${d.date_str}</strong><span>${d.segment_count}段 · ${d.total_mb}MB · 动${fmtDur(d.active_sec)}</span>`;
+        btn.onclick = () => loadTimeline(d.date_str, false);
+        wrap.appendChild(btn);
+      });
+    }
+
+    async function loadTimeline(dateStr, keepCurrentPos) {
+      currentDate = dateStr;
+      renderDayTabs();
+      const prevWall = keepCurrentPos ? currentWallTs : null;
+      const res = await fetch("/api/replay/timeline?date=" + encodeURIComponent(dateStr));
+      timeline = await res.json();
+      if (timeline.continuous) renderQuotaPill(timeline.continuous);
+
+      if (!keepCurrentPos) {
+        viewStartTs = timeline.day_start;
+        viewEndTs = timeline.day_end;
+        document.querySelectorAll("#zoomSeg button").forEach((b, i) => b.classList.toggle("active", i === 0));
+      }
+      updateViewWindowText();
+      buildMotionClusters();
+      renderKpis();
+      renderSideList();
+
+      const segs = timeline.segments || [];
+      if (!segs.length) {
+        currentSegIdx = -1;
+        currentWallTs = null;
+        player.removeAttribute("src");
+        player.load();
+        document.getElementById("emptyOverlay").style.display = "flex";
+        document.getElementById("hudSegInfo").textContent = "暂无已封口切片";
+        document.getElementById("hudClock").textContent = `${dateStr} --:--:--`;
+        return;
+      }
+
+      document.getElementById("emptyOverlay").style.display = "none";
+      if (prevWall) {
+        seekToWallTs(prevWall, !player.paused);
+      } else {
+        // Default jump to newest segment (or last motion cluster)
+        const lastIdx = segs.length - 1;
+        loadSegment(lastIdx, 0, false);
+      }
+    }
+
+    function buildMotionClusters() {
+      motionClusters = [];
+      if (!timeline) return;
+      const thresh = timeline.threshold_pct || 3.2;
+      let cur = null;
+      (timeline.segments || []).forEach((seg, segIdx) => {
+        const scores = seg.scores || [];
+        scores.forEach((sc, i) => {
+          const ts = seg.start_ts + i;
+          if (sc >= thresh) {
+            if (cur && (ts - cur.endTs) <= 6) {
+              cur.endTs = ts;
+              cur.peak = Math.max(cur.peak, sc);
+            } else {
+              if (cur) motionClusters.push(cur);
+              cur = { startTs: ts, endTs: ts, peak: sc, segIdx };
+            }
+          }
+        });
+      });
+      if (cur) motionClusters.push(cur);
+      motionClusters.reverse(); // newest first for side panel
+      document.getElementById("clusterCount").textContent = motionClusters.length;
+      document.getElementById("eventCount").textContent = (timeline.events || []).length;
+    }
+
+    function renderKpis() {
+      const s = (timeline && timeline.stats) || {};
+      document.getElementById("kpiCoverage").textContent = `${fmtDur(s.recorded_sec)} (${s.coverage_pct || 0}%)`;
+      document.getElementById("kpiActive").textContent = fmtDur(s.active_sec || 0);
+      document.getElementById("kpiPeakHour").textContent =
+        s.peak_hour !== null && s.peak_hour !== undefined
+          ? `${String(s.peak_hour).padStart(2, "0")}:00 ~ ${String((s.peak_hour + 1) % 24).padStart(2, "0")}:00`
+          : "--";
+      document.getElementById("kpiPeakGap").textContent = `${s.peak_motion || 0}% · ${s.gap_count || 0}处缺口`;
+      document.getElementById("kpiDayMb").textContent = `${s.total_mb || 0} MB`;
+    }
+
+    function switchSideTab(tab, btn) {
+      sideTab = tab;
+      document.querySelectorAll(".side-tabs button").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      renderSideList();
+    }
+
+    function renderSideList() {
+      const list = document.getElementById("sideList");
+      list.innerHTML = "";
+      if (sideTab === "clusters") {
+        if (!motionClusters.length) {
+          list.innerHTML = '<div style="text-align:center;color:var(--muted);padding:24px 10px;font-size:12px;">当日暂未检测到明显移动片段</div>';
+          return;
+        }
+        motionClusters.forEach(cl => {
+          const item = document.createElement("div");
+          item.className = "cluster-item";
+          const dur = Math.max(1, Math.round(cl.endTs - cl.startTs + 1));
+          item.innerHTML =
+            `<div class="cluster-top"><span>${fmtClock(cl.startTs)} ~ ${fmtClock(cl.endTs)}</span><span>峰值 ${cl.peak.toFixed(1)}%</span></div>` +
+            `<div class="cluster-title">⚡ 画面移动活跃 (${dur}s)</div>`;
+          item.onclick = () => seekToWallTs(Math.max(timeline.day_start, cl.startTs - 2), true);
+          list.appendChild(item);
+        });
+      } else {
+        const evs = [...(timeline.events || [])].reverse();
+        if (!evs.length) {
+          list.innerHTML = '<div style="text-align:center;color:var(--muted);padding:24px 10px;font-size:12px;">当日暂无日志事件</div>';
+          return;
+        }
+        evs.forEach(ev => {
+          const item = document.createElement("div");
+          item.className = "cluster-item " + (ev.category || "");
+          item.innerHTML =
+            `<div class="cluster-top"><span>${ev.category.toUpperCase()}</span><span>${fmtClock(ev.ts)}</span></div>` +
+            `<div class="cluster-title">${ev.message}</div>`;
+          item.onclick = () => seekToWallTs(ev.ts - 2, true);
+          list.appendChild(item);
+        });
+      }
+    }
+
+    function loadSegment(idx, offsetSec, autoPlay) {
+      const segs = (timeline && timeline.segments) || [];
+      if (idx < 0 || idx >= segs.length) return;
+      currentSegIdx = idx;
+      const seg = segs[idx];
+      pendingLocalOffset = Math.max(0, Math.min(seg.duration_sec - 0.3, offsetSec || 0));
+      currentWallTs = seg.start_ts + pendingLocalOffset;
+      const fullUrl = seg.url;
+      if (player.getAttribute("data-url") !== fullUrl) {
+        player.setAttribute("data-url", fullUrl);
+        player.src = fullUrl;
+        player.playbackRate = currentSpeed;
+        player.onloadedmetadata = () => {
+          if (pendingLocalOffset !== null) {
+            player.currentTime = pendingLocalOffset;
+            pendingLocalOffset = null;
+          }
+          player.playbackRate = currentSpeed;
+          if (autoPlay) player.play().catch(() => {});
+        };
+      } else {
+        player.currentTime = pendingLocalOffset;
+        pendingLocalOffset = null;
+        player.playbackRate = currentSpeed;
+        if (autoPlay) player.play().catch(() => {});
+      }
+      updateHud();
+    }
+
+    function seekToWallTs(targetTs, autoPlay = true) {
+      const segs = (timeline && timeline.segments) || [];
+      if (!segs.length) return;
+      // Exact hit first
+      let idx = segs.findIndex(s => targetTs >= s.start_ts && targetTs <= s.end_ts);
+      if (idx === -1) {
+        // Jump to nearest following segment, or last if after end
+        idx = segs.findIndex(s => s.start_ts >= targetTs);
+        if (idx === -1) idx = segs.length - 1;
+        loadSegment(idx, 0, autoPlay);
+        showToast(`该时刻无录像，已跳至 ${fmtClock(segs[idx].start_ts)}`);
+        return;
+      }
+      const offset = targetTs - segs[idx].start_ts;
+      loadSegment(idx, offset, autoPlay);
+    }
+
+    function getScoreAtWallTs(ts) {
+      if (!timeline) return 0;
+      const segs = timeline.segments || [];
+      const seg = segs.find(s => ts >= s.start_ts && ts <= s.end_ts);
+      if (!seg || !seg.scores || !seg.scores.length) return 0;
+      const secIdx = Math.max(0, Math.min(seg.scores.length - 1, Math.floor(ts - seg.start_ts)));
+      return seg.scores[secIdx] || 0;
+    }
+
+    function updateHud() {
+      const segs = (timeline && timeline.segments) || [];
+      const seg = segs[currentSegIdx];
+      document.getElementById("hudClock").textContent =
+        currentWallTs ? `${currentDate} ${fmtClock(currentWallTs)}` : "--:--:--";
+      if (seg) {
+        const sizeMb = (seg.size_bytes / (1024 * 1024)).toFixed(2);
+        document.getElementById("hudSegInfo").textContent =
+          `切片 ${currentSegIdx + 1}/${segs.length} · ${seg.fps}fps · ${sizeMb}MB`;
+      }
+      const sc = currentWallTs ? getScoreAtWallTs(currentWallTs) : 0;
+      const thresh = (timeline && timeline.threshold_pct) || 3.2;
+      const hot = sc >= thresh;
+      document.getElementById("videoBox").classList.toggle("motion-active", hot);
+      const hm = document.getElementById("hudMotion");
+      hm.style.display = hot ? "inline-flex" : "none";
+      hm.textContent = `⚡ 移动活跃 ${sc.toFixed(1)}%`;
+
+      const pp = document.getElementById("playPauseBtn");
+      pp.textContent = player.paused ? "▶ 播放" : "⏸ 暂停";
+    }
+
+    player.addEventListener("timeupdate", () => {
+      const segs = (timeline && timeline.segments) || [];
+      const seg = segs[currentSegIdx];
+      if (!seg) return;
+      currentWallTs = seg.start_ts + (player.currentTime || 0);
+      updateHud();
+
+      if (skipIdle && !player.paused && performance.now() - lastIdleJumpCooldown > 900) {
+        const thresh = (timeline && timeline.threshold_pct) || 3.2;
+        const aheadHot = [0, 1, 2, 3, 4].some(d => getScoreAtWallTs(currentWallTs + d) >= thresh);
+        if (!aheadHot) {
+          const next = findNextActiveTs(currentWallTs + 2);
+          if (next !== null) {
+            lastIdleJumpCooldown = performance.now();
+            seekToWallTs(next - 1.5, true);
+            showToast(`🎯 已跳过静止画面 → ${fmtClock(next)}`);
+          }
+        }
+      }
+    });
+
+    player.addEventListener("play", updateHud);
+    player.addEventListener("pause", updateHud);
+    player.addEventListener("ended", () => {
+      const segs = (timeline && timeline.segments) || [];
+      if (currentSegIdx + 1 < segs.length) {
+        loadSegment(currentSegIdx + 1, 0, true);
+      } else {
+        updateHud();
+        showToast("已播放完当前日期全部片段");
+      }
+    });
+
+    function findNextActiveTs(afterTs) {
+      if (!timeline) return null;
+      const thresh = timeline.threshold_pct || 3.2;
+      for (const seg of (timeline.segments || [])) {
+        if (seg.end_ts <= afterTs) continue;
+        const scores = seg.scores || [];
+        for (let i = 0; i < scores.length; i++) {
+          const ts = seg.start_ts + i;
+          if (ts >= afterTs && scores[i] >= thresh) return ts;
+        }
+      }
+      return null;
+    }
+
+    function jumpNextMotion() {
+      const ref = currentWallTs || (timeline ? timeline.day_start : 0);
+      const next = findNextActiveTs(ref + 3);
+      if (next !== null) {
+        seekToWallTs(next - 1.5, true);
+      } else {
+        showToast("后面已无更多移动高亮时刻");
+      }
+    }
+
+    function togglePlay() {
+      if (!player.src) return;
+      if (player.paused) player.play().catch(() => {});
+      else player.pause();
+    }
+
+    function jumpSeg(delta) {
+      const segs = (timeline && timeline.segments) || [];
+      const nxt = Math.max(0, Math.min(segs.length - 1, currentSegIdx + delta));
+      loadSegment(nxt, 0, true);
+    }
+
+    function seekRelative(sec) {
+      if (!currentWallTs) return;
+      seekToWallTs(currentWallTs + sec, !player.paused);
+    }
+
+    function setSpeed(spd, btn) {
+      currentSpeed = spd;
+      player.playbackRate = spd;
+      document.querySelectorAll("#speedSeg button").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
+
+    function toggleSkipIdle() {
+      skipIdle = !skipIdle;
+      const btn = document.getElementById("skipIdleBtn");
+      btn.classList.toggle("active", skipIdle);
+      showToast(skipIdle ? "已开启「只看移动」，静止画面将自动跳过" : "已关闭「只看移动」");
+    }
+
+    function snapFrame() {
+      if (!player.videoWidth) { showToast("暂无可截图画面"); return; }
+      const c = document.createElement("canvas");
+      c.width = player.videoWidth;
+      c.height = player.videoHeight;
+      c.getContext("2d").drawImage(player, 0, 0);
+      const a = document.createElement("a");
+      a.href = c.toDataURL("image/png");
+      a.download = `nvr_replay_${currentDate}_${fmtClock(currentWallTs).replace(/:/g, "")}.png`;
+      a.click();
+      showToast("已保存当前帧高清 PNG 截图");
+    }
+
+    function markClipEdge(edge) {
+      if (!currentWallTs) { showToast("请先定位录像时刻"); return; }
+      if (edge === "start") clipStartTs = currentWallTs;
+      else clipEndTs = currentWallTs;
+      if (clipStartTs && clipEndTs && clipEndTs < clipStartTs) {
+        [clipStartTs, clipEndTs] = [clipEndTs, clipStartTs];
+      }
+      const txtEl = document.getElementById("clipRangeText");
+      const btn = document.getElementById("exportBtn");
+      if (clipStartTs && clipEndTs) {
+        const span = Math.round(clipEndTs - clipStartTs);
+        txtEl.textContent = `${fmtClock(clipStartTs)} ~ ${fmtClock(clipEndTs)} (${span}s)`;
+        btn.disabled = span < 1 || span > 1800;
+      } else if (clipStartTs) {
+        txtEl.textContent = `起点 ${fmtClock(clipStartTs)} → 请设终点`;
+        btn.disabled = true;
+      } else if (clipEndTs) {
+        txtEl.textContent = `终点 ${fmtClock(clipEndTs)} ← 请设起点`;
+        btn.disabled = true;
+      }
+    }
+
+    async function exportClip() {
+      if (!clipStartTs || !clipEndTs) return;
+      const btn = document.getElementById("exportBtn");
+      btn.disabled = true;
+      btn.textContent = "导出中...";
+      try {
+        const res = await fetch("/api/replay/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ start_ts: clipStartTs, end_ts: clipEndTs }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "导出失败");
+        const a = document.createElement("a");
+        a.href = data.url;
+        a.download = data.file;
+        a.click();
+        showToast(`已导出 ${data.duration_sec}s 剪辑 (${data.size_mb} MB)`);
+      } catch (e) {
+        showToast("导出失败: " + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✂️ 导出剪辑";
+      }
+    }
+
+    // Timeline Zoom & Pan
+    function updateViewWindowText() {
+      document.getElementById("viewWindowText").textContent =
+        `${fmtClock(viewStartTs).slice(0, 5)} ~ ${fmtClock(viewEndTs).slice(0, 5)}`;
+    }
+
+    function setZoomHours(hours, btn) {
+      if (!timeline) return;
+      document.querySelectorAll("#zoomSeg button").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      const span = hours * 3600;
+      const center = currentWallTs || (viewStartTs + viewEndTs) / 2;
+      clampViewport(center - span / 2, center + span / 2);
+    }
+
+    function panTimeline(fraction) {
+      if (!timeline) return;
+      const span = viewEndTs - viewStartTs;
+      clampViewport(viewStartTs + span * fraction, viewEndTs + span * fraction);
+    }
+
+    function clampViewport(ns, ne) {
+      if (!timeline) return;
+      const span = Math.max(300, Math.min(86400, ne - ns));
+      if (ns < timeline.day_start) { ns = timeline.day_start; ne = ns + span; }
+      if (ne > timeline.day_end) { ne = timeline.day_end; ns = ne - span; }
+      viewStartTs = ns;
+      viewEndTs = ne;
+      updateViewWindowText();
+    }
+
+    // Canvas Interaction
+    function clientXToTs(canvas, clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      return viewStartTs + ratio * (viewEndTs - viewStartTs);
+    }
+
+    const tlWrap = document.getElementById("tlWrap");
+    const tooltip = document.getElementById("tlTooltip");
+
+    tlWrap.addEventListener("mousedown", (e) => {
+      if (!timeline) return;
+      isScrubbing = true;
+      const ts = clientXToTs(tlCanvas, e.clientX);
+      seekToWallTs(ts, true);
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (isScrubbing && timeline) {
+        const ts = clientXToTs(tlCanvas, e.clientX);
+        currentWallTs = ts;
+      }
+      if (isOverviewPanning && timeline) {
+        const rect = ovCanvas.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const center = timeline.day_start + ratio * 86400;
+        const span = viewEndTs - viewStartTs;
+        clampViewport(center - span / 2, center + span / 2);
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (isScrubbing && timeline) {
+        isScrubbing = false;
+        const ts = clientXToTs(tlCanvas, e.clientX);
+        seekToWallTs(ts, true);
+      }
+      isOverviewPanning = false;
+    });
+
+    tlWrap.addEventListener("mousemove", (e) => {
+      if (!timeline) return;
+      const ts = clientXToTs(tlCanvas, e.clientX);
+      const sc = getScoreAtWallTs(ts);
+      const seg = (timeline.segments || []).find(s => ts >= s.start_ts && ts <= s.end_ts);
+      tooltip.style.display = "block";
+      tooltip.style.left = Math.min(window.innerWidth - 190, e.clientX + 12) + "px";
+      tooltip.style.top = (e.clientY - 34) + "px";
+      tooltip.textContent = seg
+        ? `${fmtClock(ts)} · 移动度 ${sc.toFixed(1)}%`
+        : `${fmtClock(ts)} · 无录像片段`;
+    });
+
+    tlWrap.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+
+    tlWrap.addEventListener("wheel", (e) => {
+      if (!timeline) return;
+      e.preventDefault();
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const span = viewEndTs - viewStartTs;
+        const shift = (e.deltaX / tlCanvas.clientWidth) * span;
+        clampViewport(viewStartTs + shift, viewEndTs + shift);
+        return;
+      }
+      const factor = e.deltaY > 0 ? 1.25 : 0.8;
+      const rect = tlCanvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const anchor = viewStartTs + ratio * (viewEndTs - viewStartTs);
+      const newSpan = Math.max(300, Math.min(86400, (viewEndTs - viewStartTs) * factor));
+      clampViewport(anchor - ratio * newSpan, anchor + (1 - ratio) * newSpan);
+      document.querySelectorAll("#zoomSeg button").forEach(b => b.classList.remove("active"));
+    }, { passive: false });
+
+    document.getElementById("overviewWrap").addEventListener("mousedown", (e) => {
+      if (!timeline) return;
+      isOverviewPanning = true;
+      const rect = ovCanvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const center = timeline.day_start + ratio * 86400;
+      const span = viewEndTs - viewStartTs;
+      clampViewport(center - span / 2, center + span / 2);
+    });
+
+    function drawTimeline() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = tlCanvas.clientWidth;
+      const h = tlCanvas.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      if (tlCanvas.width !== Math.floor(w * dpr) || tlCanvas.height !== Math.floor(h * dpr)) {
+        tlCanvas.width = Math.floor(w * dpr);
+        tlCanvas.height = Math.floor(h * dpr);
+      }
+      tlCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      tlCtx.clearRect(0, 0, w, h);
+
+      if (!timeline) return;
+      const span = Math.max(1, viewEndTs - viewStartTs);
+      const tsToX = (ts) => ((ts - viewStartTs) / span) * w;
+      const trackTop = 22;
+      const trackH = h - trackTop - 6;
+
+      // Grid ticks
+      let stepSec = 7200;
+      if (span <= 1200) stepSec = 120;
+      else if (span <= 4200) stepSec = 600;
+      else if (span <= 18000) stepSec = 1800;
+
+      tlCtx.font = "10px Menlo, monospace";
+      tlCtx.textBaseline = "top";
+      const firstTick = Math.ceil(viewStartTs / stepSec) * stepSec;
+      for (let t = firstTick; t <= viewEndTs; t += stepSec) {
+        const x = Math.round(tsToX(t)) + 0.5;
+        tlCtx.strokeStyle = "#1f2630";
+        tlCtx.beginPath();
+        tlCtx.moveTo(x, 0);
+        tlCtx.lineTo(x, h);
+        tlCtx.stroke();
+        tlCtx.fillStyle = "#8b95a5";
+        tlCtx.fillText(fmtClock(t).slice(0, 5), x + 3, 3);
+      }
+
+      // Continuous segment blocks
+      const segs = timeline.segments || [];
+      segs.forEach(seg => {
+        if (seg.end_ts < viewStartTs || seg.start_ts > viewEndTs) return;
+        const x1 = Math.max(0, tsToX(seg.start_ts));
+        const x2 = Math.min(w, tsToX(seg.end_ts));
+        tlCtx.fillStyle = "rgba(31, 83, 115, 0.72)";
+        tlCtx.fillRect(x1, trackTop + trackH * 0.52, Math.max(1.5, x2 - x1), trackH * 0.48);
+      });
+
+      // Motion intensity bars (max score per visible pixel column)
+      const thresh = timeline.threshold_pct || 3.2;
+      const colPeak = new Float32Array(Math.ceil(w));
+      segs.forEach(seg => {
+        if (seg.end_ts < viewStartTs || seg.start_ts > viewEndTs) return;
+        const scores = seg.scores || [];
+        for (let i = 0; i < scores.length; i++) {
+          const t = seg.start_ts + i;
+          if (t < viewStartTs || t > viewEndTs) continue;
+          const px = Math.min(colPeak.length - 1, Math.max(0, Math.floor(tsToX(t))));
+          if (scores[i] > colPeak[px]) colPeak[px] = scores[i];
+        }
+      });
+
+      for (let px = 0; px < colPeak.length; px++) {
+        const val = colPeak[px];
+        if (val <= 0.2) continue;
+        const norm = Math.min(1, val / Math.max(thresh * 4.5, 16));
+        const barH = Math.max(4, norm * (trackH - 4));
+        if (val >= thresh * 2.5) tlCtx.fillStyle = "#d94848";
+        else if (val >= thresh) tlCtx.fillStyle = "#e68a2e";
+        else tlCtx.fillStyle = "rgba(79, 168, 216, 0.35)";
+        tlCtx.fillRect(px, h - 6 - barH, 1.5, barH);
+      }
+
+      // Clip export range selection
+      if (clipStartTs || clipEndTs) {
+        const sTs = clipStartTs || clipEndTs;
+        const eTs = clipEndTs || clipStartTs;
+        const x1 = tsToX(Math.min(sTs, eTs));
+        const x2 = tsToX(Math.max(sTs, eTs));
+        tlCtx.fillStyle = "rgba(230, 138, 46, 0.22)";
+        tlCtx.fillRect(x1, trackTop, Math.max(2, x2 - x1), trackH);
+        tlCtx.strokeStyle = "#f6b98e";
+        tlCtx.lineWidth = 1.5;
+        tlCtx.strokeRect(x1, trackTop, Math.max(2, x2 - x1), trackH);
+      }
+
+      // Event markers along top of track
+      (timeline.events || []).forEach(ev => {
+        if (ev.ts < viewStartTs || ev.ts > viewEndTs) return;
+        const x = tsToX(ev.ts);
+        tlCtx.fillStyle = ev.category === "ptz" ? "#4fa8d8" : ev.category === "snapshot" ? "#38b27b" : "#a371f7";
+        tlCtx.beginPath();
+        tlCtx.arc(x, trackTop + 5, 3, 0, Math.PI * 2);
+        tlCtx.fill();
+      });
+
+      // Playhead cursor
+      if (currentWallTs && currentWallTs >= viewStartTs && currentWallTs <= viewEndTs) {
+        const px = tsToX(currentWallTs);
+        tlCtx.strokeStyle = "#ffffff";
+        tlCtx.lineWidth = 2;
+        tlCtx.beginPath();
+        tlCtx.moveTo(px, 0);
+        tlCtx.lineTo(px, h);
+        tlCtx.stroke();
+        tlCtx.fillStyle = "#e68a2e";
+        tlCtx.fillRect(px - 4, 0, 8, 5);
+      }
+    }
+
+    function drawOverview() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = ovCanvas.clientWidth;
+      const h = ovCanvas.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      if (ovCanvas.width !== Math.floor(w * dpr) || ovCanvas.height !== Math.floor(h * dpr)) {
+        ovCanvas.width = Math.floor(w * dpr);
+        ovCanvas.height = Math.floor(h * dpr);
+      }
+      ovCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ovCtx.clearRect(0, 0, w, h);
+      if (!timeline) return;
+
+      const tsToX = (ts) => ((ts - timeline.day_start) / 86400) * w;
+      (timeline.segments || []).forEach(seg => {
+        const x1 = tsToX(seg.start_ts);
+        const x2 = tsToX(seg.end_ts);
+        ovCtx.fillStyle = seg.peak_motion >= (timeline.threshold_pct || 3.2) ? "#e68a2e" : "#256085";
+        ovCtx.fillRect(x1, 3, Math.max(1, x2 - x1), h - 6);
+      });
+
+      const vx1 = tsToX(viewStartTs);
+      const vx2 = tsToX(viewEndTs);
+      ovCtx.strokeStyle = "#edf2f7";
+      ovCtx.lineWidth = 1.5;
+      ovCtx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ovCtx.fillRect(vx1, 0, Math.max(4, vx2 - vx1), h);
+      ovCtx.strokeRect(vx1, 0.5, Math.max(4, vx2 - vx1), h - 1);
+    }
+
+    function drawLoop() {
+      drawTimeline();
+      drawOverview();
+      requestAnimationFrame(drawLoop);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+      else if (e.code === "ArrowLeft") { e.preventDefault(); seekRelative(e.shiftKey ? -30 : -5); }
+      else if (e.code === "ArrowRight") { e.preventDefault(); seekRelative(e.shiftKey ? 30 : 5); }
+    });
+
+    bootReplay();
+  </script>
+</body>
+</html>

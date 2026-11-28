@@ -1,0 +1,19 @@
+# Runtime data & local recordings
+data/
+*.db
+*.db-journal
+*.db-wal
+*.mp4
+*.jpg
+*.png
+
+# Secrets & local env
+.env
+.env.local
+
+# Python / macOS
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+venv/

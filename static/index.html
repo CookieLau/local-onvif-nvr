@@ -1,0 +1,1926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LOCAL ONVIF NVR // 实时监控工作台</title>
+  <style>
+    :root {
+      --bg: #0D0F12;
+      --panel: #15181E;
+      --well: #1E232B;
+      --well-hover: #262C36;
+      --border: #282F3A;
+      --ink: #E8ECF2;
+      --muted: #8B95A5;
+      --amber: #D97736;
+      --amber-soft: rgba(217, 119, 54, 0.16);
+      --crimson: #E05252;
+      --crimson-soft: rgba(224, 82, 82, 0.16);
+      --sage: #3E9B78;
+      --sage-soft: rgba(62, 155, 120, 0.16);
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      --sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Command Bar */
+    .topbar {
+      min-height: 56px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--sage);
+      box-shadow: 0 0 10px var(--sage);
+    }
+
+    .brand-dot.offline {
+      background: var(--crimson);
+      box-shadow: 0 0 10px var(--crimson);
+    }
+
+    .telemetry-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .pill strong { color: var(--ink); font-weight: 600; }
+    .pill.warn { border-color: rgba(217, 119, 54, 0.5); color: #f0a875; }
+    .pill.rec { border-color: rgba(224, 82, 82, 0.7); background: var(--crimson-soft); color: #fca5a5; }
+
+    .spark {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 16px;
+    }
+
+    .spark span {
+      width: 3px;
+      background: var(--amber);
+      border-radius: 1px;
+      min-height: 2px;
+      transition: height 0.15s ease;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: var(--well);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.12s, border-color 0.12s, transform 0.08s;
+    }
+
+    .btn:hover { background: var(--well-hover); border-color: #3a4454; }
+    .btn:active { transform: scale(0.97); }
+    .btn.amber { background: var(--amber); border-color: var(--amber); color: #0d0f12; font-weight: 600; }
+    .btn.amber:hover { background: #e38544; }
+    .btn.crimson { background: var(--crimson); border-color: var(--crimson); color: #fff; font-weight: 600; }
+    .btn.crimson:hover { background: #c94141; }
+    .btn.active { border-color: var(--amber); background: var(--amber-soft); color: #f6b98e; }
+    .btn.sm { padding: 4px 9px; font-size: 11px; border-radius: 6px; }
+
+    /* Main Workstation Grid */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      min-height: 0;
+    }
+
+    @media (max-width: 1120px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    /* Left Primary Stage */
+    .stage-col {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .stage-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .seg button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .seg button.active {
+      background: var(--well);
+      color: var(--ink);
+    }
+
+    .viewport-wrap {
+      background: #07080A;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .viewport-wrap.motion-hot {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 1px var(--amber), 0 0 22px rgba(217, 119, 54, 0.18);
+    }
+
+    .viewport-wrap.rec-hot {
+      border-color: var(--crimson);
+      box-shadow: 0 0 0 1px var(--crimson), 0 0 22px rgba(224, 82, 82, 0.22);
+    }
+
+    .video-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2px;
+      background: var(--border);
+    }
+
+    .video-grid.dual {
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    }
+
+    .feed-box {
+      position: relative;
+      background: #000;
+      min-height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .feed-box img {
+      width: 100%;
+      height: auto;
+      max-height: 70vh;
+      object-fit: contain;
+      display: block;
+    }
+
+    .stage-hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 268px;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .stage-hero.dual-mode {
+      grid-template-columns: 1fr;
+    }
+
+    @media (max-width: 1240px) {
+      .stage-hero { grid-template-columns: 1fr; }
+    }
+
+    .feed-overlay-tl {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .badge {
+      background: rgba(13, 15, 18, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .badge.rec-badge {
+      background: rgba(180, 35, 35, 0.88);
+      border-color: rgba(255, 160, 160, 0.4);
+      animation: pulse 1.3s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+
+    /* Connectivity & Pipeline Telemetry Strip */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+
+    .metric-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .metric-val {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .metric-sub {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    .metric-val.ok { color: #6ee7b7; }
+    .metric-val.warn { color: #fbbf24; }
+    .metric-val.bad { color: #fca5a5; }
+
+    /* Side PTZ & Presets Tower (same row as video) */
+    .control-dock {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .stage-hero.dual-mode .control-dock {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+
+    @media (max-width: 1240px) {
+      .control-dock {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 18px;
+        align-items: center;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .control-dock, .stage-hero.dual-mode .control-dock { grid-template-columns: 1fr; }
+    }
+
+    .dpad-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+      max-width: 224px;
+      gap: 6px;
+    }
+
+    .dpad button {
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--well);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.1s, transform 0.08s;
+    }
+
+    .dpad button:hover { background: var(--well-hover); border-color: #3d4859; }
+    .dpad button:active { transform: scale(0.95); background: var(--amber); color: #0d0f12; }
+    .dpad button.stop-btn { background: #261a1d; border-color: #54282f; color: #fca5a5; font-size: 11px; }
+
+    .ptz-meta-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .ptz-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .coord-readout {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .coord-readout strong { color: var(--ink); }
+
+    select, input[type="text"] {
+      background: var(--well);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus { border-color: var(--amber); }
+
+    .spots-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .spot-chip {
+      display: inline-flex;
+      align-items: center;
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+      font-size: 12px;
+    }
+
+    .spot-chip button {
+      background: transparent;
+      border: none;
+      color: var(--ink);
+      padding: 5px 9px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .spot-chip button:hover { background: var(--well-hover); }
+    .spot-chip .del-x { color: var(--muted); padding: 5px 7px; border-left: 1px solid var(--border); }
+    .spot-chip .del-x:hover { color: #fca5a5; background: var(--crimson-soft); }
+
+    /* Right Side Panel: Motion Config + System Logs */
+    .side-col {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 57px);
+      position: sticky;
+      top: 0;
+    }
+
+    @media (max-width: 1120px) {
+      .side-col {
+        height: auto;
+        position: static;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+    }
+
+    .side-section {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sec-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .motion-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--amber);
+      cursor: pointer;
+    }
+
+    .log-filters {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .filter-tab {
+      background: var(--well);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .filter-tab.active {
+      background: var(--amber-soft);
+      border-color: var(--amber);
+      color: #f6b98e;
+      font-weight: 600;
+    }
+
+    .log-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .log-item {
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-left: 3px solid #475569;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .log-item.cat-motion { border-left-color: var(--amber); }
+    .log-item.cat-record { border-left-color: var(--crimson); }
+    .log-item.cat-snapshot { border-left-color: #60a5fa; }
+    .log-item.cat-ptz { border-left-color: var(--sage); }
+    .log-item.clickable { cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+    .log-item.clickable:hover { background: var(--well-hover); border-color: #3a4454; }
+    .log-thumb {
+      width: 100%;
+      max-height: 110px;
+      object-fit: cover;
+      border-radius: 6px;
+      margin-top: 2px;
+      border: 1px solid var(--border);
+    }
+
+    .log-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .log-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      font-size: 10px;
+    }
+
+    .log-msg { color: var(--ink); line-height: 1.4; }
+
+    .replay-link {
+      align-self: flex-start;
+      color: #f6b98e;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .replay-link:hover { color: #ffd4b3; }
+
+    .empty-logs {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 28px 10px;
+    }
+
+    /* Replay Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 6, 8, 0.82);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 820px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      max-height: 70vh;
+    }
+
+    .modal-body video, .modal-body img {
+      width: 100%;
+      max-height: 70vh;
+      object-fit: contain;
+    }
+
+    .modal-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1f252e;
+      border: 1px solid var(--amber);
+      color: var(--ink);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 12px;
+      z-index: 200;
+      display: none;
+    }
+
+    /* Settings Modal */
+    .settings-card {
+      width: 100%;
+      max-width: 720px;
+      max-height: 88vh;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .settings-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .settings-group {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .settings-group-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--amber);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+    }
+
+    .field label {
+      color: var(--ink);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field .hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .field input[type="number"], .field select {
+      width: 100%;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    @media (max-width: 680px) {
+      .settings-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="linkDot"></span>
+      <span>LOCAL ONVIF NVR</span>
+    </div>
+    <div class="telemetry-strip">
+      <div class="pill" id="netPill">网络 <strong>探测中...</strong></div>
+      <div class="pill" id="sysPill">系统 <strong>采样中...</strong></div>
+      <div class="pill" id="motionPill">
+        <span>移动活跃度</span>
+        <div class="spark" id="motionSpark"></div>
+        <strong id="motionVal">0.0%</strong>
+      </div>
+      <div class="pill rec" id="recPill" style="display:none;">● REC <strong id="recTime">0.0s</strong></div>
+    </div>
+    <div class="top-actions">
+      <a class="btn amber" href="/replay" style="text-decoration:none;">📼 全天候回放</a>
+      <button class="btn" onclick="captureSnapshot()">📷 1080p 抓拍</button>
+      <button class="btn crimson" id="recBtn" onclick="toggleManualRecord()">● 开始录像</button>
+      <button class="btn" id="patrolBtn" onclick="togglePatrol()">🔄 自动巡航</button>
+      <button class="btn" onclick="reconnectWifi()" title="通过路由器对摄像头发送 3 秒无线软重连">📶 重连 Wi-Fi</button>
+      <button class="btn" id="settingsBtn" onclick="openSettings()">⚙️ 设置</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-col">
+      <div class="stage-toolbar">
+        <div class="seg" id="viewModeSeg">
+          <button data-view="stream1" class="active" onclick="setViewMode('stream1', this)">1080p 主画面</button>
+          <button data-view="stream2" onclick="setViewMode('stream2', this)">480p 流畅画面</button>
+          <button data-view="dual" onclick="setViewMode('dual', this)">双码流同屏</button>
+        </div>
+        <div class="actions" style="display:flex;gap:8px;align-items:center;">
+          <span class="coord-readout" id="storageSummary">录像: 0 段</span>
+          <button class="btn sm" onclick="refreshFeeds()">刷新画面</button>
+        </div>
+      </div>
+
+      <div class="stage-hero" id="stageHero">
+        <div class="viewport-wrap" id="viewportWrap">
+          <div class="video-grid" id="videoGrid">
+            <div class="feed-box" id="boxStream1">
+              <img id="imgStream1" alt="主码流 1080p" />
+              <div class="feed-overlay-tl">
+                <span class="badge">STREAM1 · 1920×1080</span>
+                <span class="badge rec-badge" id="badgeRec1" style="display:none;">● REC</span>
+              </div>
+            </div>
+            <div class="feed-box" id="boxStream2" style="display:none;">
+              <img id="imgStream2" alt="子码流 480p" />
+              <div class="feed-overlay-tl">
+                <span class="badge">STREAM2 · 640×480</span>
+                <span class="badge rec-badge" id="badgeRec2" style="display:none;">● REC</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-dock">
+          <div class="dpad-box">
+            <div class="dpad">
+              <button onclick="stepMove(-1, 1)" title="左上">↖</button>
+              <button onclick="stepMove(0, 1)" title="向上 (↑ / W)">↑ 上</button>
+              <button onclick="stepMove(1, 1)" title="右上">↗</button>
+              <button onclick="stepMove(-1, 0)" title="向左 (← / A)">← 左</button>
+              <button class="stop-btn" onclick="stopMove()" title="急停">停止</button>
+              <button onclick="stepMove(1, 0)" title="向右 (→ / D)">右 →</button>
+              <button onclick="stepMove(-1, -1)" title="左下">↙</button>
+              <button onclick="stepMove(0, -1)" title="向下 (↓ / S)">↓ 下</button>
+              <button onclick="stepMove(1, -1)" title="右下">↘</button>
+            </div>
+            <span style="font-size:11px;color:var(--muted);">支持键盘方向键 / WASD</span>
+          </div>
+
+          <div class="ptz-meta-col">
+            <div class="ptz-row">
+              <div class="coord-readout" id="ptzCoord">云台坐标: <strong>读取中...</strong></div>
+            </div>
+            <div class="ptz-row" style="justify-content:flex-start;">
+              <label for="stepSize" style="font-size:12px;color:var(--muted);">步幅</label>
+              <select id="stepSize">
+                <option value="0.05">微调 5%</option>
+                <option value="0.12" selected>标准 12%</option>
+                <option value="0.25">大幅 25%</option>
+              </select>
+              <button class="btn sm" onclick="gotoInitial()">初始位</button>
+              <button class="btn sm" onclick="gotoCenter()">居中</button>
+            </div>
+
+            <div class="ptz-row" style="border-top:1px solid var(--border);padding-top:8px;">
+              <span style="font-size:12px;color:var(--muted);">预置位 &amp; 收藏视角</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="text" id="bookmarkName" placeholder="如：客厅 / 门口 / 阳台" style="flex:1;min-width:0;" />
+              <button class="btn sm" onclick="saveBookmark()">+ 收藏</button>
+            </div>
+            <div class="spots-wrap" id="spotsWrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="metrics-grid" id="metricsGrid">
+        <div class="metric-card">
+          <div class="metric-label"><span>链路连通性</span><span id="mLinkBadge">--</span></div>
+          <div class="metric-val" id="mLanRtt">--</div>
+          <div class="metric-sub" id="mRouterRtt">网关探测中...</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label"><span>视频接收 (Recv)</span><span id="mActiveStream">stream2</span></div>
+          <div class="metric-val" id="mRecvRate">--</div>
+          <div class="metric-sub" id="mRecvFps">帧率 -- fps</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label"><span>帧龄 &amp; 帧间抖动</span></div>
+          <div class="metric-val" id="mFrameAge">--</div>
+          <div class="metric-sub" id="mFrameGap">平均间隔 -- · 峰值 --</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label"><span>端到端估算 (E2E)</span></div>
+          <div class="metric-val" id="mE2e">--</div>
+          <div class="metric-sub" id="mUiRtt">网页往返 RTT --</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label"><span>流稳定性统计</span></div>
+          <div class="metric-val" id="mStability">--</div>
+          <div class="metric-sub" id="mDrops">丢弃残帧 --</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label"><span>本机资源 &amp; 网卡</span></div>
+          <div class="metric-val" id="mHostLoad">--</div>
+          <div class="metric-sub" id="mHostNic">网卡 ↓-- ↑-- KB/s</div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-col">
+      <div class="side-section">
+        <div class="sec-title">
+          <span>移动侦测与自动录像</span>
+          <span id="threshText" style="font-family:var(--mono);color:var(--amber);">阈值 3.2%</span>
+        </div>
+        <div class="motion-controls">
+          <div class="switch-row">
+            <span>自动侦测移动并录像 <span id="recSpecHint" style="color:var(--amber);font-size:11px;">(1080p · 前3s预录)</span></span>
+            <button class="btn sm active" id="armBtn" onclick="toggleArm()">已布防</button>
+          </div>
+          <div>
+            <div class="switch-row" style="font-size:12px;color:var(--muted);margin-bottom:4px;">
+              <span>灵敏度</span>
+              <span id="sensVal" style="font-family:var(--mono);">65</span>
+            </div>
+            <input type="range" id="sensSlider" min="15" max="95" value="65" oninput="previewSens(this.value)" onchange="saveSens(this.value)" />
+          </div>
+          <div id="cooldownHint" style="font-size:11px;color:var(--muted);line-height:1.4;">
+            转动云台后自动冷却 2.8 秒防止画面晃动误报。
+          </div>
+          <div class="switch-row" style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;margin-top:2px;">
+            <span style="color:var(--muted);">循环缓存上限 <strong id="quotaText" style="color:var(--ink);font-family:var(--mono);">--</strong></span>
+            <select id="quotaSelect" onchange="saveQuota(this.value)">
+              <option value="200">200 MB</option>
+              <option value="500" selected>500 MB</option>
+              <option value="1024">1 GB</option>
+              <option value="2048">2 GB</option>
+            </select>
+          </div>
+          <div class="switch-row" style="font-size:12px;">
+            <span id="healHint" style="color:var(--muted);">断联超 45s 自动无线重连保活</span>
+            <button class="btn sm active" id="healBtn" onclick="toggleAutoHeal()">已开启</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="log-filters" id="filterTabs">
+        <button class="filter-tab active" onclick="setFilter('all', this)">全部</button>
+        <button class="filter-tab" onclick="setFilter('motion', this)">移动侦测</button>
+        <button class="filter-tab" onclick="setFilter('ptz', this)">云台控制</button>
+        <button class="filter-tab" onclick="setFilter('record', this)">手动录像</button>
+        <button class="filter-tab" onclick="setFilter('snapshot', this)">抓拍</button>
+      </div>
+
+      <div class="log-list" id="logList">
+        <div class="empty-logs">正在加载系统日志...</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Replay Lightbox Modal -->
+  <div class="modal-backdrop" id="replayModal" onclick="if(event.target===this) closeModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="modalTitle" style="font-size:14px;">录像回放</strong>
+        <button class="btn sm" onclick="closeModal()">关闭 ✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot">
+        <span id="modalMeta"></span>
+        <div style="display:flex;gap:8px;">
+          <a class="btn sm" id="modalDownload" href="#" download>下载文件</a>
+          <button class="btn sm crimson" id="modalDelete">删除记录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Granular Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this) closeSettings()">
+    <div class="settings-card">
+      <div class="modal-head">
+        <strong style="font-size:14px;">⚙️ 监控工作台精细设置</strong>
+        <button class="btn sm" onclick="closeSettings()">关闭 ✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="settings-group">
+          <div class="settings-group-title">
+            <span>🎥 录像分辨率与编码参数</span>
+            <span style="font-weight:400;color:var(--muted);font-size:11px;">即时热生效，无需重启服务</span>
+          </div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="cfg_recording_stream"><span>侦测与录像源</span></label>
+              <select id="cfg_recording_stream">
+                <option value="stream1">1080p 主码流 (1920×1080 高清)</option>
+                <option value="stream2">480p 副码流 (640×480 省带宽)</option>
+              </select>
+              <span class="hint">决定自动/手动录像保存的清晰度</span>
+            </div>
+            <div class="field">
+              <label for="cfg_default_view"><span>打开页面默认预览</span></label>
+              <select id="cfg_default_view">
+                <option value="stream1">1080p 主画面</option>
+                <option value="stream2">480p 流畅画面</option>
+                <option value="dual">双码流同屏</option>
+              </select>
+              <span class="hint">刷新网页后默认加载的直播视图</span>
+            </div>
+            <div class="field">
+              <label for="cfg_record_crf"><span>H.264 编码质量 CRF</span><span id="cfgCrfLabel" style="font-family:var(--mono);color:var(--amber);">26</span></label>
+              <input type="number" id="cfg_record_crf" min="20" max="32" step="1" oninput="document.getElementById('cfgCrfLabel').textContent=this.value" />
+              <span class="hint">范围 20~32；数值越小越清晰但体积更大</span>
+            </div>
+            <div class="field">
+              <label for="cfg_record_maxrate_kbps"><span>编码峰值码率 (kbps)</span></label>
+              <input type="number" id="cfg_record_maxrate_kbps" min="300" max="2500" step="50" />
+              <span class="hint">范围 300~2500；1080p 建议 850~1200 kbps</span>
+            </div>
+            <div class="field">
+              <label for="cfg_preroll_sec"><span>触发前预录时长 (秒)</span></label>
+              <input type="number" id="cfg_preroll_sec" min="1" max="8" step="1" />
+              <span class="hint">范围 1~8 秒，回溯捕捉动作发生前画面</span>
+            </div>
+            <div class="field">
+              <label for="cfg_postroll_sec"><span>静止后延录时长 (秒)</span></label>
+              <input type="number" id="cfg_postroll_sec" min="2" max="15" step="0.5" />
+              <span class="hint">范围 2~15 秒，目标离开后再多录一段</span>
+            </div>
+            <div class="field">
+              <label for="cfg_max_clip_sec"><span>单段最长录像时长 (秒)</span></label>
+              <input type="number" id="cfg_max_clip_sec" min="15" max="120" step="5" />
+              <span class="hint">范围 15~120 秒，超长后自动切片落盘</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title"><span>🎯 移动侦测与云台防抖</span></div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="cfg_motion_armed"><span>移动侦测状态</span></label>
+              <select id="cfg_motion_armed">
+                <option value="true">已布防（自动触发录像）</option>
+                <option value="false">已撤防（仅实时查看）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_sensitivity"><span>侦测灵敏度 (15~95)</span></label>
+              <input type="number" id="cfg_sensitivity" min="15" max="95" step="1" />
+              <span class="hint">越高越敏感（触发阈值越低）</span>
+            </div>
+            <div class="field">
+              <label for="cfg_ptz_cooldown_sec"><span>云台转动冷却 (秒)</span></label>
+              <input type="number" id="cfg_ptz_cooldown_sec" min="1" max="10" step="0.2" />
+              <span class="hint">范围 1~10 秒，转镜头期间抑制误报警</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title"><span>💾 本地存储轮替与无线保活</span></div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="cfg_max_storage_mb"><span>循环缓存上限 (MB)</span></label>
+              <input type="number" id="cfg_max_storage_mb" min="50" max="20480" step="50" />
+              <span class="hint">超出上限时自动删除最早的录像/抓拍</span>
+            </div>
+            <div class="field">
+              <label for="cfg_auto_heal"><span>断联自动无线重连</span></label>
+              <select id="cfg_auto_heal">
+                <option value="true">开启（通过路由器踢线重连）</option>
+                <option value="false">关闭（仅被动重试 RTSP）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_auto_heal_sec"><span>断联触发重连阈值 (秒)</span></label>
+              <input type="number" id="cfg_auto_heal_sec" min="20" max="180" step="5" />
+              <span class="hint">范围 20~180 秒（默认 45 秒）</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title">
+            <span>📼 Full Replay 全天候连续回放 (H.264 硬编)</span>
+            <span style="font-weight:400;color:var(--muted);font-size:11px;">每 60s 切片落盘 · 三重 FIFO 防爆盘</span>
+          </div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="cfg_full_replay_enabled"><span>开启连续录像</span></label>
+              <select id="cfg_full_replay_enabled" onchange="updateReplayEstimate()">
+                <option value="true">开启（全天 24 小时录制）</option>
+                <option value="false">关闭（仅录制移动侦测片段）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_full_replay_days"><span>保留历史天数</span></label>
+              <select id="cfg_full_replay_days" onchange="updateReplayEstimate()">
+                <option value="1">最近 1 天</option>
+                <option value="3">最近 3 天（推荐）</option>
+                <option value="5">最近 5 天</option>
+              </select>
+              <span class="hint">超出天数的最老切片将按 FIFO 自动清除</span>
+            </div>
+            <div class="field">
+              <label for="cfg_full_replay_preset"><span>编码清晰度预设 (VideoToolbox)</span></label>
+              <select id="cfg_full_replay_preset" onchange="updateReplayEstimate()">
+                <option value="economy">省流 1080p (450 kbps · 6 fps · ~4.6 GB/天)</option>
+                <option value="balanced">均衡 1080p (700 kbps · 10 fps · ~7.2 GB/天)</option>
+                <option value="hq">高清 1080p (950 kbps · 15 fps · ~9.8 GB/天)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_full_replay_max_gb"><span>连续录像专用空间上限 (GB)</span></label>
+              <input type="number" id="cfg_full_replay_max_gb" min="2" max="200" step="1" oninput="updateReplayEstimate()" />
+              <span class="hint">与告警短片存储池隔离，超额 FIFO 轮替</span>
+            </div>
+            <div class="field">
+              <label for="cfg_full_replay_min_free_gb"><span>磁盘最低安全余量 (GB)</span></label>
+              <input type="number" id="cfg_full_replay_min_free_gb" min="2" max="50" step="1" oninput="updateReplayEstimate()" />
+              <span class="hint">剩余空间低于此值时提前触发最老片段清理</span>
+            </div>
+            <div class="field" style="justify-content:center;">
+              <div id="fullReplayEstimate" style="background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.5;font-family:var(--mono);color:var(--ink);">
+                估算空间计算中...
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title"><span>⏱ 自动巡航与仪表盘刷新</span></div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="cfg_patrol_interval_sec"><span>巡航单点驻留间隔 (秒)</span></label>
+              <input type="number" id="cfg_patrol_interval_sec" min="5" max="60" step="1" />
+              <span class="hint">范围 5~60 秒（默认 10 秒）</span>
+            </div>
+            <div class="field">
+              <label for="cfg_ui_poll_ms"><span>前端状态轮询间隔 (ms)</span></label>
+              <input type="number" id="cfg_ui_poll_ms" min="800" max="5000" step="100" />
+              <span class="hint">范围 800~5000ms（越小响应越快）</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn sm" onclick="resetSettingsDefaults()">恢复默认值</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn sm" onclick="closeSettings()">取消</button>
+          <button class="btn sm amber" onclick="saveSettings()">保存并生效</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const INITIAL_POS = __INITIAL_POS__;
+    const DEFAULT_SETTINGS = {
+      recording_stream: "stream1",
+      default_view: "stream1",
+      motion_armed: true,
+      sensitivity: 65,
+      ptz_cooldown_sec: 2.8,
+      preroll_sec: 3,
+      postroll_sec: 4.5,
+      max_clip_sec: 45,
+      record_crf: 26,
+      record_maxrate_kbps: 950,
+      max_storage_mb: 500,
+      auto_heal: true,
+      auto_heal_sec: 45,
+      patrol_interval_sec: 10,
+      ui_poll_ms: 1500,
+      full_replay_enabled: true,
+      full_replay_days: 3,
+      full_replay_preset: "economy",
+      full_replay_max_gb: 16,
+      full_replay_min_free_gb: 8
+    };
+    const REPLAY_PRESET_KBPS = { economy: 450, balanced: 700, hq: 950 };
+    let lastContinuousStats = null;
+    let appSettings = { ...DEFAULT_SETTINGS };
+    let currentFilter = "all";
+    let currentView = "stream1";
+    let ptzBusy = false;
+    let motionArmed = true;
+    let manualRecording = false;
+    let patrolEnabled = false;
+    let autoHealEnabled = true;
+    let wasStreamConnected = true;
+    let ptzData = { x: INITIAL_POS.x, y: INITIAL_POS.y, presets: [], bookmarks: [] };
+    let lastEventHash = null;
+    let telemetryTimer = null;
+    let activePollMs = 1500;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.style.display = "none"; }, 2400);
+    }
+
+    function setViewMode(mode, btn, silent = false) {
+      currentView = mode;
+      document.querySelectorAll("#viewModeSeg button").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      const hero = document.getElementById("stageHero");
+      const grid = document.getElementById("videoGrid");
+      const b1 = document.getElementById("boxStream1");
+      const b2 = document.getElementById("boxStream2");
+      const i1 = document.getElementById("imgStream1");
+      const i2 = document.getElementById("imgStream2");
+      const t = Date.now();
+      if (mode === "stream1") {
+        hero.classList.remove("dual-mode");
+        grid.classList.remove("dual");
+        b1.style.display = "flex";
+        b2.style.display = "none";
+        i1.src = "/stream1.mjpg?t=" + t;
+        i2.removeAttribute("src");
+        if (!silent) showToast("正在连接 1080p 主码流...");
+      } else if (mode === "stream2") {
+        hero.classList.remove("dual-mode");
+        grid.classList.remove("dual");
+        b1.style.display = "none";
+        b2.style.display = "flex";
+        i1.removeAttribute("src");
+        i2.src = "/stream2.mjpg?t=" + t;
+      } else {
+        hero.classList.add("dual-mode");
+        grid.classList.add("dual");
+        b1.style.display = "flex";
+        b2.style.display = "flex";
+        i1.src = "/stream1.mjpg?t=" + t;
+        i2.src = "/stream2.mjpg?t=" + t;
+      }
+    }
+
+    function refreshFeeds() {
+      const t = Date.now();
+      const i1 = document.getElementById("imgStream1");
+      const i2 = document.getElementById("imgStream2");
+      if (currentView === "stream1" || currentView === "dual") i1.src = "/stream1.mjpg?t=" + t;
+      if (currentView === "stream2" || currentView === "dual") i2.src = "/stream2.mjpg?t=" + t;
+      showToast("已刷新当前视频流");
+    }
+
+    function renderSpark(history, threshold) {
+      const wrap = document.getElementById("motionSpark");
+      if (!history || !history.length) return;
+      const tail = history.slice(-18);
+      if (wrap.children.length !== tail.length) {
+        wrap.innerHTML = tail.map(() => "<span></span>").join("");
+      }
+      const maxVal = Math.max(8, threshold * 2.5, ...tail);
+      Array.from(wrap.children).forEach((bar, i) => {
+        const v = tail[i] || 0;
+        const h = Math.max(2, Math.round((v / maxVal) * 16));
+        bar.style.height = h + "px";
+        bar.style.background = v >= threshold ? "var(--crimson)" : "var(--amber)";
+      });
+    }
+
+    function renderSpots() {
+      const wrap = document.getElementById("spotsWrap");
+      wrap.innerHTML = "";
+      (ptzData.presets || []).forEach(p => {
+        const chip = document.createElement("div");
+        chip.className = "spot-chip";
+        const b = document.createElement("button");
+        b.textContent = "📍 " + (p.name || ("预置位 " + p.token));
+        b.onclick = () => gotoPreset(p.token, p.name);
+        chip.appendChild(b);
+        wrap.appendChild(chip);
+      });
+      (ptzData.bookmarks || []).forEach(bm => {
+        const chip = document.createElement("div");
+        chip.className = "spot-chip";
+        const b = document.createElement("button");
+        b.textContent = "⭐ " + bm.name;
+        b.onclick = () => postPtz("/api/ptz/goto", { x: bm.x, y: bm.y, label: `云台转到「${bm.name}」` });
+        const del = document.createElement("button");
+        del.className = "del-x";
+        del.textContent = "×";
+        del.title = "删除收藏";
+        del.onclick = () => deleteBookmark(bm.id);
+        chip.appendChild(b);
+        chip.appendChild(del);
+        wrap.appendChild(chip);
+      });
+    }
+
+    function renderCoord(x, y) {
+      document.getElementById("ptzCoord").innerHTML =
+        `云台坐标: <strong>Pan ${Number(x).toFixed(3)}</strong> · <strong>Tilt ${Number(y).toFixed(3)}</strong>`;
+    }
+
+    async function postJson(url, payload) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
+    }
+
+    async function postPtz(url, payload) {
+      if (ptzBusy) return;
+      ptzBusy = true;
+      try {
+        const data = await postJson(url, payload);
+        if (data.error) {
+          showToast("云台控制失败: " + data.error);
+        } else {
+          ptzData.x = data.x;
+          ptzData.y = data.y;
+          renderCoord(data.x, data.y);
+          fetchLogs();
+        }
+      } catch (e) {
+        showToast("云台指令请求异常");
+      } finally {
+        ptzBusy = false;
+      }
+    }
+
+    function stepMove(pan, tilt) {
+      const step = parseFloat(document.getElementById("stepSize").value);
+      postPtz("/api/ptz/step", { pan, tilt, step });
+    }
+
+    function gotoInitial() {
+      postPtz("/api/ptz/goto", { x: INITIAL_POS.x, y: INITIAL_POS.y, label: "云台回到初始视角" });
+    }
+
+    function gotoCenter() {
+      postPtz("/api/ptz/goto", { x: 0.0, y: 0.0, label: "云台居中 (0, 0)" });
+    }
+
+    function gotoPreset(token, name) {
+      postPtz("/api/ptz/preset", { token, name });
+    }
+
+    function stopMove() {
+      ptzBusy = false;
+      postPtz("/api/ptz/stop", {});
+    }
+
+    async function saveBookmark() {
+      const input = document.getElementById("bookmarkName");
+      const name = input.value.trim();
+      if (!name) {
+        showToast("请先输入视角名称");
+        input.focus();
+        return;
+      }
+      const res = await postJson("/api/bookmarks", { name });
+      if (res.bookmark) {
+        input.value = "";
+        showToast("已收藏视角: " + res.bookmark.name);
+        fetchTelemetry();
+      }
+    }
+
+    async function deleteBookmark(id) {
+      await fetch("/api/bookmarks/" + id, { method: "DELETE" });
+      fetchTelemetry();
+    }
+
+    async function captureSnapshot() {
+      const data = await postJson("/api/snapshot", { stream: "stream1" });
+      if (data.file) {
+        showToast("已抓拍 1080p 高清图: " + data.file);
+        fetchLogs();
+      } else {
+        showToast("抓拍失败: " + (data.error || "未知错误"));
+      }
+    }
+
+    async function toggleManualRecord() {
+      const url = manualRecording ? "/api/record/stop" : "/api/record/start";
+      const data = await postJson(url, {});
+      if (data.error) {
+        showToast(data.error);
+      } else {
+        showToast(manualRecording ? "正在保存录像..." : "已开始手动录像");
+        fetchTelemetry();
+        fetchLogs();
+      }
+    }
+
+    async function toggleArm() {
+      const data = await postJson("/api/motion/config", { armed: !motionArmed });
+      motionArmed = data.motion_armed;
+      updateArmUi();
+      fetchLogs();
+    }
+
+    function previewSens(v) {
+      document.getElementById("sensVal").textContent = v;
+      const thresh = Math.max(0.5, (105 - Number(v)) * 0.08).toFixed(2);
+      document.getElementById("threshText").textContent = "阈值 " + thresh + "%";
+    }
+
+    async function saveSens(v) {
+      const data = await postJson("/api/motion/config", { sensitivity: Number(v) });
+      previewSens(data.sensitivity);
+    }
+
+    async function saveQuota(mb) {
+      const data = await postJson("/api/storage/config", { max_storage_mb: Number(mb) });
+      showToast(`已设置循环缓存上限 ${data.max_storage_mb} MB`);
+      lastEventHash = null;
+      fetchTelemetry();
+      fetchLogs();
+    }
+
+    async function togglePatrol() {
+      const data = await postJson("/api/patrol", { enabled: !patrolEnabled });
+      patrolEnabled = !!data.enabled;
+      const btn = document.getElementById("patrolBtn");
+      btn.classList.toggle("active", patrolEnabled);
+      btn.textContent = patrolEnabled ? "⏸ 停止巡航" : "🔄 自动巡航";
+      if (data.message) showToast(data.message);
+      fetchLogs();
+    }
+
+    async function reconnectWifi() {
+      showToast("正在发送 3 秒无线重连指令...");
+      const data = await postJson("/api/camera/reconnect", {});
+      showToast(data.message || data.error || "已触发重连");
+      setTimeout(fetchLogs, 4000);
+    }
+
+    async function toggleAutoHeal() {
+      const data = await postJson("/api/camera/auto_heal", { enabled: !autoHealEnabled });
+      autoHealEnabled = !!data.auto_heal;
+      const btn = document.getElementById("healBtn");
+      btn.classList.toggle("active", autoHealEnabled);
+      btn.textContent = autoHealEnabled ? "已开启" : "已关闭";
+      fetchLogs();
+    }
+
+    function updateArmUi() {
+      const btn = document.getElementById("armBtn");
+      btn.classList.toggle("active", motionArmed);
+      btn.textContent = motionArmed ? "已布防" : "已撤防";
+    }
+
+    function setFilter(cat, el) {
+      currentFilter = cat;
+      document.querySelectorAll("#filterTabs button").forEach(b => b.classList.remove("active"));
+      if (el) el.classList.add("active");
+      lastEventHash = null;
+      fetchLogs();
+    }
+
+    function fmtTime(ts) {
+      const d = new Date(ts * 1000);
+      return d.toLocaleTimeString("zh-CN", { hour12: false }) +
+        " · " + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    const CAT_NAMES = {
+      motion: "移动侦测",
+      ptz: "云台",
+      record: "手动录像",
+      snapshot: "高清抓拍",
+      system: "系统"
+    };
+
+    function openReplay(ev) {
+      const modal = document.getElementById("replayModal");
+      const body = document.getElementById("modalBody");
+      const title = document.getElementById("modalTitle");
+      const meta = document.getElementById("modalMeta");
+      const dl = document.getElementById("modalDownload");
+      const delBtn = document.getElementById("modalDelete");
+
+      title.textContent = ev.message;
+      meta.textContent = fmtTime(ev.ts) + (ev.duration_sec ? ` · 时长 ${ev.duration_sec}s` : "");
+
+      if (ev.media_type === "video") {
+        const url = "/media/recordings/" + encodeURIComponent(ev.media_file);
+        body.innerHTML = `<div id="vidLoader" style="padding:28px;color:#8B95A5;font-size:13px;">正在缓冲录像...</div><video controls autoplay playsinline preload="auto" style="display:none;" src="${url}"></video>`;
+        const vid = body.querySelector("video");
+        const loader = body.querySelector("#vidLoader");
+        vid.oncanplay = () => {
+          if (loader) loader.style.display = "none";
+          vid.style.display = "block";
+        };
+        vid.onerror = () => {
+          if (loader) loader.textContent = "录像加载失败，请重试或点击下载";
+        };
+        dl.href = url;
+        dl.download = ev.media_file;
+      } else {
+        const url = "/media/snapshots/" + encodeURIComponent(ev.media_file);
+        body.innerHTML = `<img src="${url}" alt="Snapshot" />`;
+        dl.href = url;
+        dl.download = ev.media_file;
+      }
+
+      delBtn.onclick = async () => {
+        await fetch("/api/events/" + ev.id, { method: "DELETE" });
+        closeModal();
+        lastEventHash = null;
+        fetchLogs();
+        fetchTelemetry();
+        showToast("已删除本地记录");
+      };
+
+      modal.classList.add("open");
+    }
+
+    function closeModal() {
+      const modal = document.getElementById("replayModal");
+      const body = document.getElementById("modalBody");
+      const vid = body.querySelector("video");
+      if (vid) {
+        vid.pause();
+        vid.removeAttribute("src");
+        vid.load();
+      }
+      modal.classList.remove("open");
+      body.innerHTML = "";
+    }
+
+    async function fetchLogs() {
+      try {
+        const filterAtReq = currentFilter;
+        const res = await fetch("/api/events?category=" + encodeURIComponent(filterAtReq));
+        const data = await res.json();
+        if (filterAtReq !== currentFilter) return;
+        const events = data.events || [];
+        const hash = filterAtReq + "::" + events.map(e => `${e.id}:${e.media_exists}:${e.thumb_exists}`).join(",");
+        if (hash === lastEventHash) return;
+        lastEventHash = hash;
+
+        const list = document.getElementById("logList");
+        if (!events.length) {
+          list.innerHTML = '<div class="empty-logs">当前分类暂无事件记录</div>';
+          return;
+        }
+        list.innerHTML = "";
+        events.forEach(ev => {
+          const card = document.createElement("div");
+          const hasMedia = Boolean(ev.media_file && ev.media_exists);
+          card.className = "log-item cat-" + ev.category + (hasMedia ? " clickable" : "");
+
+          const head = document.createElement("div");
+          head.className = "log-head";
+          head.innerHTML = `<span class="log-tag">${CAT_NAMES[ev.category] || ev.category}</span><span>${fmtTime(ev.ts)}</span>`;
+
+          const msg = document.createElement("div");
+          msg.className = "log-msg";
+          msg.textContent = ev.message;
+
+          card.appendChild(head);
+          card.appendChild(msg);
+
+          if (hasMedia) {
+            if (ev.thumb_exists && ev.thumb_file) {
+              const thumb = document.createElement("img");
+              thumb.className = "log-thumb";
+              thumb.loading = "lazy";
+              thumb.src = "/media/recordings/" + encodeURIComponent(ev.thumb_file);
+              thumb.alt = "缩略图";
+              card.appendChild(thumb);
+            }
+            const link = document.createElement("button");
+            link.className = "replay-link";
+            link.textContent = ev.media_type === "video"
+              ? `▶ 回放录像 (${ev.duration_sec ? ev.duration_sec + "s" : ev.media_file})`
+              : `🖼 查看抓拍大图 (${ev.media_file})`;
+            link.onclick = (e) => { e.stopPropagation(); openReplay(ev); };
+            card.appendChild(link);
+            card.onclick = () => openReplay(ev);
+          }
+
+          list.appendChild(card);
+        });
+      } catch (e) {}
+    }
+
+    async function fetchTelemetry() {
+      try {
+        const t0 = performance.now();
+        const res = await fetch("/api/telemetry");
+        const data = await res.json();
+        const uiRttMs = Math.round(performance.now() - t0);
+
+        const m = data.motion || {};
+        motionArmed = !!m.motion_armed;
+        manualRecording = !!m.recording && m.recording_mode === "manual";
+        updateArmUi();
+
+        const recBtn = document.getElementById("recBtn");
+        recBtn.classList.toggle("crimson", manualRecording);
+        recBtn.textContent = manualRecording ? "■ 停止录像" : "● 开始录像";
+
+        const recPill = document.getElementById("recPill");
+        const wrap = document.getElementById("viewportWrap");
+        const b1 = document.getElementById("badgeRec1");
+        const b2 = document.getElementById("badgeRec2");
+
+        if (m.recording) {
+          recPill.style.display = "inline-flex";
+          document.getElementById("recTime").textContent = (m.recording_elapsed || 0).toFixed(1) + "s";
+          b1.style.display = "inline-flex";
+          b2.style.display = "inline-flex";
+          wrap.classList.add("rec-hot");
+          wrap.classList.remove("motion-hot");
+        } else {
+          recPill.style.display = "none";
+          b1.style.display = "none";
+          b2.style.display = "none";
+          wrap.classList.remove("rec-hot");
+          wrap.classList.toggle("motion-hot", (m.motion_score || 0) >= (m.threshold_pct || 3));
+        }
+
+        document.getElementById("motionVal").textContent = (m.motion_score || 0).toFixed(1) + "%";
+        renderSpark(m.motion_history || [], m.threshold_pct || 3.2);
+
+        const slider = document.getElementById("sensSlider");
+        if (document.activeElement !== slider && m.sensitivity) {
+          slider.value = m.sensitivity;
+          previewSens(m.sensitivity);
+        }
+
+        const net = data.network || {};
+        const netPill = document.getElementById("netPill");
+        const dot = document.getElementById("linkDot");
+        dot.classList.toggle("offline", !m.connected);
+        if (!wasStreamConnected && m.connected) {
+          refreshFeeds();
+        }
+        wasStreamConnected = !!m.connected;
+        if (net.rtt_ms !== null && net.rtt_ms !== undefined) {
+          netPill.innerHTML = `链路 <strong>${net.rtt_ms.toFixed(0)}ms</strong> · 丢包 <strong>${net.loss_pct}%</strong>`;
+          netPill.classList.toggle("warn", net.loss_pct >= 25);
+        }
+
+        autoHealEnabled = !!data.auto_heal;
+        const healBtn = document.getElementById("healBtn");
+        if (healBtn) {
+          healBtn.classList.toggle("active", autoHealEnabled);
+          healBtn.textContent = autoHealEnabled ? "已开启" : "已关闭";
+        }
+
+        const sys = data.system || {};
+        const sysPill = document.getElementById("sysPill");
+        if (sys.cpu_pct !== undefined) {
+          sysPill.innerHTML = `CPU <strong>${sys.cpu_pct}%</strong> · 内存 <strong>${sys.mem_mb}MB</strong> · ↓<strong>${sys.nic_rx_kbps}</strong> ↑<strong>${sys.nic_tx_kbps}</strong> KB/s`;
+        }
+
+        // Detailed telemetry cards
+        const streams = data.streams || {};
+        const viewKey = currentView === "stream1" ? "stream1" : "stream2";
+        const activeS = streams[viewKey] || m;
+        document.getElementById("mActiveStream").textContent = viewKey;
+
+        const mLan = document.getElementById("mLanRtt");
+        const mBadge = document.getElementById("mLinkBadge");
+        if (net.rtt_ms !== null && net.rtt_ms !== undefined) {
+          mLan.textContent = `${net.rtt_ms.toFixed(1)}ms · 丢包 ${net.loss_pct}%`;
+          mLan.className = "metric-val " + (net.loss_pct >= 40 ? "bad" : net.loss_pct >= 15 ? "warn" : "ok");
+          mBadge.textContent = m.connected ? "在线" : "重连中";
+          document.getElementById("mRouterRtt").textContent =
+            `网关 ${net.router_rtt_ms !== null ? net.router_rtt_ms.toFixed(1) + "ms" : "--"} (${net.router_loss_pct ?? "--"}%) · 抖动 ${net.rtt_jitter_ms !== null ? net.rtt_jitter_ms.toFixed(1) + "ms" : "--"}`;
+        }
+
+        const rRate = document.getElementById("mRecvRate");
+        rRate.textContent = `${activeS.recv_kbps ?? 0} KB/s`;
+        rRate.className = "metric-val " + (activeS.connected ? "ok" : "warn");
+        document.getElementById("mRecvFps").textContent = `实测 ${activeS.actual_fps ?? 0} fps · 观看 ${activeS.active_viewers ?? 0}`;
+
+        const ageMs = activeS.last_frame_age_ms;
+        const mAge = document.getElementById("mFrameAge");
+        mAge.textContent = ageMs !== null && ageMs !== undefined ? `${ageMs} ms` : "--";
+        mAge.className = "metric-val " + (ageMs > 3000 ? "bad" : ageMs > 1200 ? "warn" : "ok");
+        document.getElementById("mFrameGap").textContent =
+          `平均间隔 ${activeS.avg_gap_ms ?? 0}ms · 峰值 ${activeS.max_gap_ms ?? 0}ms`;
+
+        const e2eMs = ageMs !== null && ageMs !== undefined ? Math.round(ageMs + uiRttMs / 2) : null;
+        const mE2e = document.getElementById("mE2e");
+        mE2e.textContent = e2eMs !== null ? `~${e2eMs} ms` : "--";
+        mE2e.className = "metric-val " + (e2eMs > 3000 ? "bad" : e2eMs > 1200 ? "warn" : "ok");
+        document.getElementById("mUiRtt").textContent = `网页↔主机 RTT ${uiRttMs} ms`;
+
+        document.getElementById("mStability").textContent = `RTSP 重连 ${activeS.reconnect_count ?? 0} 次`;
+        document.getElementById("mDrops").textContent = `拦截残帧 ${activeS.corrupt_drops ?? 0} · 最小/大RTT ${net.rtt_min_ms ?? "--"}/${net.rtt_max_ms ?? "--"}ms`;
+
+        if (sys.cpu_pct !== undefined) {
+          document.getElementById("mHostLoad").textContent = `CPU ${sys.cpu_pct}% · ${sys.mem_mb} MB`;
+          document.getElementById("mHostNic").textContent = `网卡 ↓${sys.nic_rx_kbps} ↑${sys.nic_tx_kbps} KB/s (${sys.procs}进程)`;
+        }
+
+        if (data.settings) {
+          applyUiSettingsHints(data.settings);
+        }
+        if (data.continuous) {
+          lastContinuousStats = data.continuous;
+        }
+
+        const st = data.storage || {};
+        const contTxt = data.continuous && data.continuous.enabled
+          ? ` · 连录 ${data.continuous.total_gb}/${data.continuous.max_gb} GB`
+          : "";
+        document.getElementById("storageSummary").textContent =
+          `短片 ${st.recording_count || 0} 段 (${st.total_mb || 0}/${st.max_storage_mb || 500} MB)${contTxt}`;
+        const qText = document.getElementById("quotaText");
+        if (qText) qText.textContent = `${st.total_mb || 0} / ${st.max_storage_mb || 500} MB (${st.usage_pct || 0}%)`;
+        const qSel = document.getElementById("quotaSelect");
+        if (qSel && st.max_storage_mb && document.activeElement !== qSel) {
+          if (!Array.from(qSel.options).some(o => Number(o.value) === Number(st.max_storage_mb))) {
+            const opt = document.createElement("option");
+            opt.value = String(st.max_storage_mb);
+            opt.textContent = st.max_storage_mb >= 1024 && st.max_storage_mb % 1024 === 0
+              ? `${st.max_storage_mb / 1024} GB`
+              : `${st.max_storage_mb} MB`;
+            qSel.appendChild(opt);
+          }
+          qSel.value = String(st.max_storage_mb);
+        }
+
+        if (data.ptz) {
+          ptzData = data.ptz;
+          renderCoord(data.ptz.x, data.ptz.y);
+          renderSpots();
+        }
+        patrolEnabled = !!data.patrol_enabled;
+        const pBtn = document.getElementById("patrolBtn");
+        pBtn.classList.toggle("active", patrolEnabled);
+        pBtn.textContent = patrolEnabled ? "⏸ 停止巡航" : "🔄 自动巡航";
+      } catch (e) {}
+    }
+
+    function applyUiSettingsHints(cfg) {
+      appSettings = { ...DEFAULT_SETTINGS, ...cfg };
+      const resLabel = appSettings.recording_stream === "stream1" ? "1080p" : "480p";
+      const specEl = document.getElementById("recSpecHint");
+      if (specEl) specEl.textContent = `(${resLabel} · 前${appSettings.preroll_sec}s预录)`;
+      const cdEl = document.getElementById("cooldownHint");
+      if (cdEl) cdEl.textContent = `转动云台后自动冷却 ${appSettings.ptz_cooldown_sec} 秒防止画面晃动误报。`;
+      const healEl = document.getElementById("healHint");
+      if (healEl) healEl.textContent = `断联超 ${appSettings.auto_heal_sec}s 自动无线重连保活`;
+
+      const pollMs = Math.max(800, Math.min(5000, Number(appSettings.ui_poll_ms) || 1500));
+      if (pollMs !== activePollMs) {
+        activePollMs = pollMs;
+        if (telemetryTimer) clearInterval(telemetryTimer);
+        telemetryTimer = setInterval(fetchTelemetry, activePollMs);
+      }
+    }
+
+    function fillSettingsForm(cfg) {
+      const s = { ...DEFAULT_SETTINGS, ...cfg };
+      document.getElementById("cfg_recording_stream").value = s.recording_stream;
+      document.getElementById("cfg_default_view").value = s.default_view;
+      document.getElementById("cfg_record_crf").value = s.record_crf;
+      document.getElementById("cfgCrfLabel").textContent = s.record_crf;
+      document.getElementById("cfg_record_maxrate_kbps").value = s.record_maxrate_kbps;
+      document.getElementById("cfg_preroll_sec").value = s.preroll_sec;
+      document.getElementById("cfg_postroll_sec").value = s.postroll_sec;
+      document.getElementById("cfg_max_clip_sec").value = s.max_clip_sec;
+      document.getElementById("cfg_motion_armed").value = String(!!s.motion_armed);
+      document.getElementById("cfg_sensitivity").value = s.sensitivity;
+      document.getElementById("cfg_ptz_cooldown_sec").value = s.ptz_cooldown_sec;
+      document.getElementById("cfg_max_storage_mb").value = s.max_storage_mb;
+      document.getElementById("cfg_auto_heal").value = String(!!s.auto_heal);
+      document.getElementById("cfg_auto_heal_sec").value = s.auto_heal_sec;
+      document.getElementById("cfg_patrol_interval_sec").value = s.patrol_interval_sec;
+      document.getElementById("cfg_ui_poll_ms").value = s.ui_poll_ms;
+      document.getElementById("cfg_full_replay_enabled").value = String(!!s.full_replay_enabled);
+      document.getElementById("cfg_full_replay_days").value = String(s.full_replay_days || 3);
+      document.getElementById("cfg_full_replay_preset").value = s.full_replay_preset || "economy";
+      document.getElementById("cfg_full_replay_max_gb").value = s.full_replay_max_gb || 16;
+      document.getElementById("cfg_full_replay_min_free_gb").value = s.full_replay_min_free_gb || 8;
+      updateReplayEstimate();
+    }
+
+    function updateReplayEstimate() {
+      const box = document.getElementById("fullReplayEstimate");
+      if (!box) return;
+      const enabled = document.getElementById("cfg_full_replay_enabled").value === "true";
+      const days = Number(document.getElementById("cfg_full_replay_days").value) || 3;
+      const preset = document.getElementById("cfg_full_replay_preset").value || "economy";
+      const maxGb = Number(document.getElementById("cfg_full_replay_max_gb").value) || 16;
+      const minFreeGb = Number(document.getElementById("cfg_full_replay_min_free_gb").value) || 8;
+      const kbps = REPLAY_PRESET_KBPS[preset] || 450;
+      const gbPerDay = (kbps * 1000 * 86400 / 8) / (1024 ** 3);
+      const totalEst = gbPerDay * days;
+      const freeTxt = lastContinuousStats ? `当前盘余 ${lastContinuousStats.disk_free_gb} GB` : "";
+      if (!enabled) {
+        box.innerHTML = `<span style="color:var(--muted);">连续回放已关闭，仅按事件保存短片。</span><br>${freeTxt}`;
+        return;
+      }
+      const overCap = totalEst > maxGb;
+      const lowDisk = lastContinuousStats && totalEst > Math.max(0, lastContinuousStats.disk_free_gb - minFreeGb);
+      let warn = `<span style="color:var(--green);">✓ 空间配额与余量充足</span>`;
+      if (lowDisk) {
+        warn = `<span style="color:var(--crimson);">⚠ 预估超出安全余量，将自动触发 FIFO 提前轮替</span>`;
+      } else if (overCap) {
+        warn = `<span style="color:var(--amber);">ℹ 实际受 ${maxGb}GB 上限约束（约存 ${(maxGb / gbPerDay).toFixed(1)} 天）</span>`;
+      }
+      box.innerHTML =
+        `约 <strong>${gbPerDay.toFixed(2)} GB/天</strong> · ${days} 天约 <strong>${totalEst.toFixed(1)} GB</strong>` +
+        (freeTxt ? ` · ${freeTxt}` : "") + `<br>${warn}`;
+    }
+
+    async function openSettings() {
+      try {
+        const res = await fetch("/api/settings");
+        const cfg = await res.json();
+        appSettings = { ...DEFAULT_SETTINGS, ...cfg };
+      } catch (e) {}
+      fillSettingsForm(appSettings);
+      document.getElementById("settingsModal").classList.add("open");
+    }
+
+    function closeSettings() {
+      document.getElementById("settingsModal").classList.remove("open");
+    }
+
+    function resetSettingsDefaults() {
+      fillSettingsForm(DEFAULT_SETTINGS);
+      showToast("已填入默认配置，点击「保存并生效」后应用");
+    }
+
+    async function saveSettings() {
+      const payload = {
+        recording_stream: document.getElementById("cfg_recording_stream").value,
+        default_view: document.getElementById("cfg_default_view").value,
+        record_crf: Number(document.getElementById("cfg_record_crf").value),
+        record_maxrate_kbps: Number(document.getElementById("cfg_record_maxrate_kbps").value),
+        preroll_sec: Number(document.getElementById("cfg_preroll_sec").value),
+        postroll_sec: Number(document.getElementById("cfg_postroll_sec").value),
+        max_clip_sec: Number(document.getElementById("cfg_max_clip_sec").value),
+        motion_armed: document.getElementById("cfg_motion_armed").value === "true",
+        sensitivity: Number(document.getElementById("cfg_sensitivity").value),
+        ptz_cooldown_sec: Number(document.getElementById("cfg_ptz_cooldown_sec").value),
+        max_storage_mb: Number(document.getElementById("cfg_max_storage_mb").value),
+        auto_heal: document.getElementById("cfg_auto_heal").value === "true",
+        auto_heal_sec: Number(document.getElementById("cfg_auto_heal_sec").value),
+        patrol_interval_sec: Number(document.getElementById("cfg_patrol_interval_sec").value),
+        ui_poll_ms: Number(document.getElementById("cfg_ui_poll_ms").value),
+        full_replay_enabled: document.getElementById("cfg_full_replay_enabled").value === "true",
+        full_replay_days: Number(document.getElementById("cfg_full_replay_days").value),
+        full_replay_preset: document.getElementById("cfg_full_replay_preset").value,
+        full_replay_max_gb: Number(document.getElementById("cfg_full_replay_max_gb").value),
+        full_replay_min_free_gb: Number(document.getElementById("cfg_full_replay_min_free_gb").value),
+      };
+      const data = await postJson("/api/settings", payload);
+      if (data.settings) {
+        applyUiSettingsHints(data.settings);
+      }
+      closeSettings();
+      lastEventHash = null;
+      fetchTelemetry();
+      fetchLogs();
+      showToast("设置已保存并热更新生效");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (e.code === "Escape") { closeModal(); closeSettings(); return; }
+      const map = {
+        ArrowLeft: [-1, 0], KeyA: [-1, 0],
+        ArrowRight: [1, 0], KeyD: [1, 0],
+        ArrowUp: [0, 1], KeyW: [0, 1],
+        ArrowDown: [0, -1], KeyS: [0, -1],
+      };
+      const dir = map[e.code];
+      if (dir) {
+        e.preventDefault();
+        stepMove(dir[0], dir[1]);
+      }
+    });
+
+    ["imgStream1", "imgStream2"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.onerror = () => {
+          const streamName = id === "imgStream1" ? "stream1" : "stream2";
+          if (currentView === streamName || currentView === "dual") {
+            setTimeout(() => { el.src = `/${streamName}.mjpg?t=${Date.now()}`; }, 2500);
+          }
+        };
+      }
+    });
+
+    async function bootDashboard() {
+      let initView = "stream1";
+      try {
+        const res = await fetch("/api/settings");
+        const cfg = await res.json();
+        applyUiSettingsHints(cfg);
+        initView = cfg.default_view || "stream1";
+      } catch (e) {}
+      const viewBtn = document.querySelector(`#viewModeSeg button[data-view="${initView}"]`);
+      setViewMode(initView, viewBtn, true);
+      fetchTelemetry();
+      fetchLogs();
+      telemetryTimer = setInterval(fetchTelemetry, activePollMs);
+      setInterval(fetchLogs, 2000);
+    }
+
+    bootDashboard();
+  </script>
+</body>
+</html>
