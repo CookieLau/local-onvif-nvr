@@ -29,6 +29,7 @@ from storage import FULL_REPLAY_PRESETS, MonitorStorage
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_INDEX = BASE_DIR / "static" / "index.html"
 STATIC_REPLAY = BASE_DIR / "static" / "replay.html"
+STATIC_FAVICON = BASE_DIR / "static" / "favicon.svg"
 
 
 class AutoPatrol:
@@ -237,6 +238,19 @@ def make_handler(
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
+            if path in ("/favicon.svg", "/favicon.ico"):
+                if not STATIC_FAVICON.is_file():
+                    self.send_error(HTTPStatus.NOT_FOUND)
+                    return
+                data = STATIC_FAVICON.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                self.send_header("Cache-Control", "public, max-age=3600")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)

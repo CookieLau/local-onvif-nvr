@@ -41,6 +41,16 @@ A lightweight, zero-dependency Python + FFmpeg local NVR and PTZ surveillance da
    - Live Monitor: `http://localhost:8899/`
    - Full Replay Pro: `http://localhost:8899/replay`
 
+4. (Optional) Register as a macOS background service (`launchd`) so it starts automatically at login and stays running:
+   ```bash
+   chmod +x service.sh
+   ./service.sh install   # install & start (~Library/LaunchAgents/com.local-onvif-nvr.plist)
+   ./service.sh status    # check running state
+   ./service.sh logs      # tail stdout/stderr logs
+   ./service.sh stop      # stop service
+   ./service.sh uninstall # remove LaunchAgent
+   ```
+
 You can also pass arguments directly to `cat_viewer.py`:
 ```bash
 python3 cat_viewer.py --host 192.168.1.100 --password your_password --bind 0.0.0.0 --port 8899
@@ -62,4 +72,5 @@ python3 cat_viewer.py --host 192.168.1.100 --password your_password --bind 0.0.0
 - `storage.py` — SQLite store for events, bookmarks, settings, continuous segment index, and FIFO eviction
 - `static/index.html` — Live Monitor & Settings UI
 - `static/replay.html` — Full Replay Pro timeline & clip export UI
-- `start.sh` / `.env.example` — Launch script and environment template
+- `static/favicon.svg` — Browser favicon & brand mark
+- `start.sh` / `service.sh` / `.env.example` — Launch script, macOS `launchd` service manager, and environment template
