@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import ssl
 import sys
 import threading
 import time
@@ -12,6 +14,27 @@ import urllib.request
 
 
 VALID_LEVELS = ("active", "timeSensitive", "passive", "critical")
+
+
+def _build_ssl_context() -> ssl.SSLContext:
+    """Build an SSLContext that works on macOS Python.framework builds lacking default CA links."""
+    paths = ssl.get_default_verify_paths()
+    if paths.cafile or paths.capath:
+        return ssl.create_default_context()
+    try:
+        import certifi  # type: ignore
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    for candidate in (
+        "/etc/ssl/cert.pem",
+        "/opt/homebrew/etc/ca-certificates/cert.pem",
+        "/usr/local/etc/ca-certificates/cert.pem",
+    ):
+        if os.path.isfile(candidate):
+            return ssl.create_default_context(cafile=candidate)
+    return ssl.create_default_context()
 
 
 def normalize_bark_url(raw_url: str) -> str:
@@ -35,6 +58,7 @@ class BarkNotifier:
         self._lock = threading.Lock()
         self._last_motion_ts = 0.0
         self._cfg: dict = {}
+        self._ssl_ctx = _build_ssl_context()
         if cfg:
             self.apply_settings(cfg)
 
@@ -83,7 +107,7 @@ class BarkNotifier:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout, context=self._ssl_ctx) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
                 status = resp.status
             try:
