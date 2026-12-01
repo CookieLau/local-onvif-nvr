@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from bark_notifier import BarkNotifier
 from media_engine import (
     FrameHub,
     NetworkTelemetry,
@@ -90,6 +91,7 @@ def make_handler(
     sys_metrics: SystemMetrics,
     healer: WifiHealer,
     patrol: AutoPatrol,
+    notifier: BarkNotifier,
 ):
     stream_names = list(hubs.keys())
     raw_html = STATIC_INDEX.read_text(encoding="utf-8")
@@ -438,6 +440,11 @@ def make_handler(
                         storage.add_event("system", f"已触发存储轮替清理 {len(rotated)} 个旧媒体文件")
                     self._send_json(HTTPStatus.OK, {"file": fname, "size_kb": size_kb})
                     return
+                if path == "/api/bark/test":
+                    res = notifier.send_test(body if isinstance(body, dict) else None)
+                    status = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+                    self._send_json(status, res)
+                    return
                 if path == "/api/settings":
                     cfg = storage.update_settings(body)
                     apply_settings(cfg)
@@ -594,6 +601,7 @@ def main() -> int:
     rec_stream = cfg["recording_stream"] if cfg["recording_stream"] in stream_list else stream_list[0]
     state = {"motion_stream": rec_stream}
     ptz_cooldown_ref = {"sec": float(cfg["ptz_cooldown_sec"])}
+    notifier = BarkNotifier(cfg)
 
     hubs: dict[str, FrameHub] = {}
     for name in stream_list:
@@ -609,6 +617,7 @@ def main() -> int:
             storage=storage,
             enable_motion=is_rec,
             on_demand=(not is_rec),
+            notifier=notifier,
         )
         hub.apply_settings(cfg)
         hub.start()
@@ -634,6 +643,7 @@ def main() -> int:
         router_ip=args.router_ip,
         router_pwd=args.router_password,
         cam_mac=args.cam_mac,
+        notifier=notifier,
     )
     healer.start()
     patrol = AutoPatrol(ptz, storage)
@@ -653,6 +663,7 @@ def main() -> int:
         healer.auto_heal = bool(new_cfg["auto_heal"])
         healer.outage_sec = int(new_cfg["auto_heal_sec"])
         patrol.interval_sec = int(new_cfg["patrol_interval_sec"])
+        notifier.apply_settings(new_cfg)
 
     apply_all_settings(cfg)
     get_motion_hub().rescue_staging_segments()
@@ -667,7 +678,7 @@ def main() -> int:
 
     server = ThreadingHTTPServer(
         (args.bind, args.port),
-        make_handler(hubs, get_motion_hub, apply_all_settings, ptz, storage, telemetry, sys_metrics, healer, patrol),
+        make_handler(hubs, get_motion_hub, apply_all_settings, ptz, storage, telemetry, sys_metrics, healer, patrol, notifier),
     )
 
     def handle_sig(_signum, _frame) -> None:

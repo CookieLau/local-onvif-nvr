@@ -37,6 +37,7 @@ class FrameHub:
         storage: MonitorStorage,
         enable_motion: bool = False,
         on_demand: bool = False,
+        notifier=None,
     ) -> None:
         self.ffmpeg_bin = ffmpeg_bin
         self.name = name
@@ -46,6 +47,7 @@ class FrameHub:
         self.storage = storage
         self.enable_motion = enable_motion
         self.on_demand = on_demand
+        self.notifier = notifier
 
         self._cond = threading.Condition()
         self._latest_frame: bytes | None = None
@@ -64,6 +66,9 @@ class FrameHub:
         self._stats_lock = threading.Lock()
         self.corrupt_drops = 0
         self.reconnect_count = 0
+        self._had_connected = False
+        self._disconnect_notified = False
+        self._disconnected_at = 0.0
 
         # Pre-roll buffer and motion/recording state
         self.preroll_sec = 3
@@ -277,6 +282,17 @@ class FrameHub:
             return
         self.last_frame_ts = now
         self.connected = True
+        if self.enable_motion:
+            if self._disconnect_notified:
+                downtime = max(1, int(now - self._disconnected_at))
+                self._disconnect_notified = False
+                if self.notifier is not None:
+                    self.notifier.notify(
+                        "reconnect",
+                        "摄像头已重连恢复",
+                        f"视频流 ({self.name}) 已恢复正常（中断约 {downtime} 秒）",
+                    )
+            self._had_connected = True
         with self._stats_lock:
             self._frame_stats.append((now, len(frame)))
         with self._cond:
@@ -358,6 +374,12 @@ class FrameHub:
                     f"侦测到画面移动 (变化 {score:.1f}%)，正在录制...",
                     meta={"score": score},
                 )
+                if self.notifier is not None:
+                    self.notifier.notify(
+                        "motion",
+                        "侦测到画面移动",
+                        f"画面变化 {score:.1f}%，已自动开始录制告警短片。",
+                    )
 
     def _spawn_finalize(
         self,
@@ -809,6 +831,20 @@ class FrameHub:
                 print(f"[warn:{self.name}] ffmpeg error: {exc}", file=sys.stderr)
             finally:
                 self.connected = False
+                if (
+                    self.enable_motion
+                    and self._had_connected
+                    and not self._stop.is_set()
+                    and not self._disconnect_notified
+                ):
+                    self._disconnect_notified = True
+                    self._disconnected_at = time.time()
+                    if self.notifier is not None:
+                        self.notifier.notify(
+                            "disconnect",
+                            "摄像头连接中断",
+                            f"主监控视频流 ({self.name}) 已断开，正在尝试自动重连...",
+                        )
                 if self.on_demand:
                     with self._cond:
                         self._latest_frame = None
@@ -1037,6 +1073,7 @@ class WifiHealer:
         router_pwd: str = "",
         cam_mac: str = "",
         cam_name: str = "IPC",
+        notifier=None,
     ) -> None:
         self.get_motion_hub = get_motion_hub
         self.storage = storage
@@ -1044,6 +1081,7 @@ class WifiHealer:
         self.router_pwd = router_pwd
         self.cam_mac = cam_mac
         self.cam_name = cam_name
+        self.notifier = notifier
         self.auto_heal = True
         self.outage_sec = 45
         self.last_kick_ts = 0.0
@@ -1180,6 +1218,12 @@ class WifiHealer:
             self.last_kick_ts = time.time()
             self.get_motion_hub().suppress_motion(5.0)
             self.storage.add_event("system", f"{reason}，已触发 3 秒无线软重连 ({res})")
+            if self.notifier is not None:
+                self.notifier.notify(
+                    "disconnect",
+                    "已触发无线软重连",
+                    f"{reason}，已自动踢线重连摄像头 ({res})。",
+                )
             return {"ok": True, "result": res}
         except Exception as exc:
             self.storage.add_event("system", f"无线软重连失败: {exc}")

@@ -1155,6 +1155,96 @@
             </div>
           </div>
         </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title">
+            <span>🔔 Bark 消息推送 (iOS)</span>
+            <button type="button" class="btn sm" id="barkTestBtn" onclick="testBarkPush()">测试推送</button>
+          </div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="cfg_bark_enabled"><span>启用 Bark 遥测通知</span></label>
+              <select id="cfg_bark_enabled">
+                <option value="false">关闭</option>
+                <option value="true">开启（实时推送到 iPhone/Mac）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_url"><span>Bark 订阅链接</span></label>
+              <input type="url" id="cfg_bark_url" placeholder="https://api.day.app/你的Key" />
+              <span class="hint">支持官方或自建 Bark 服务端链接</span>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_notify_motion"><span>画面移动通知</span></label>
+              <select id="cfg_bark_notify_motion">
+                <option value="true">开启</option>
+                <option value="false">关闭</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_cooldown_sec"><span>移动通知冷却 (秒)</span></label>
+              <input type="number" id="cfg_bark_cooldown_sec" min="10" max="3600" step="5" />
+              <span class="hint">避免连续移动频繁刷屏（默认 60 秒）</span>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_notify_disconnect"><span>断线 / 软重连通知</span></label>
+              <select id="cfg_bark_notify_disconnect">
+                <option value="true">开启</option>
+                <option value="false">关闭</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_notify_reconnect"><span>重连恢复通知</span></label>
+              <select id="cfg_bark_notify_reconnect">
+                <option value="true">开启</option>
+                <option value="false">关闭</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_sound"><span>铃声 (sound，可选)</span></label>
+              <input type="text" id="cfg_bark_sound" list="barkSounds" placeholder="留空使用默认铃声，如 alarm" />
+              <datalist id="barkSounds">
+                <option value="alarm"></option>
+                <option value="alert"></option>
+                <option value="bell"></option>
+                <option value="birdsong"></option>
+                <option value="calypso"></option>
+                <option value="chime"></option>
+                <option value="glass"></option>
+                <option value="minuet"></option>
+                <option value="telegraph"></option>
+              </datalist>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_level"><span>通知级别 (level，可选)</span></label>
+              <select id="cfg_bark_level">
+                <option value="active">active（默认亮屏提醒）</option>
+                <option value="timeSensitive">timeSensitive（时效性通知，可穿透专注）</option>
+                <option value="passive">passive（静默添加到通知中心）</option>
+                <option value="critical">critical（重要警告，忽略静音）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_group"><span>消息分组 (group，可选)</span></label>
+              <input type="text" id="cfg_bark_group" placeholder="local-onvif-nvr" />
+            </div>
+            <div class="field">
+              <label for="cfg_bark_is_archive"><span>自动归档到历史 (isArchive)</span></label>
+              <select id="cfg_bark_is_archive">
+                <option value="true">是（保留推送记录）</option>
+                <option value="false">否</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg_bark_icon"><span>自定义图标 URL (icon，可选)</span></label>
+              <input type="url" id="cfg_bark_icon" placeholder="https://..." />
+            </div>
+            <div class="field">
+              <label for="cfg_bark_jump_url"><span>点击跳转链接 (url，可选)</span></label>
+              <input type="url" id="cfg_bark_jump_url" placeholder="如 http://局域网IP:8899/" />
+            </div>
+          </div>
+        </div>
       </div>
       <div class="modal-foot">
         <button class="btn sm" onclick="resetSettingsDefaults()">恢复默认值</button>
@@ -1190,7 +1280,19 @@
       full_replay_days: 3,
       full_replay_preset: "economy",
       full_replay_max_gb: 16,
-      full_replay_min_free_gb: 8
+      full_replay_min_free_gb: 8,
+      bark_enabled: false,
+      bark_url: "",
+      bark_notify_motion: true,
+      bark_notify_disconnect: true,
+      bark_notify_reconnect: true,
+      bark_cooldown_sec: 60,
+      bark_sound: "",
+      bark_level: "active",
+      bark_group: "local-onvif-nvr",
+      bark_icon: "",
+      bark_jump_url: "",
+      bark_is_archive: true
     };
     const REPLAY_PRESET_KBPS = { economy: 450, balanced: 700, hq: 950 };
     let lastContinuousStats = null;
@@ -1793,6 +1895,18 @@
       document.getElementById("cfg_full_replay_preset").value = s.full_replay_preset || "economy";
       document.getElementById("cfg_full_replay_max_gb").value = s.full_replay_max_gb || 16;
       document.getElementById("cfg_full_replay_min_free_gb").value = s.full_replay_min_free_gb || 8;
+      document.getElementById("cfg_bark_enabled").value = String(!!s.bark_enabled);
+      document.getElementById("cfg_bark_url").value = s.bark_url || "";
+      document.getElementById("cfg_bark_notify_motion").value = String(s.bark_notify_motion !== false);
+      document.getElementById("cfg_bark_notify_disconnect").value = String(s.bark_notify_disconnect !== false);
+      document.getElementById("cfg_bark_notify_reconnect").value = String(s.bark_notify_reconnect !== false);
+      document.getElementById("cfg_bark_cooldown_sec").value = s.bark_cooldown_sec || 60;
+      document.getElementById("cfg_bark_sound").value = s.bark_sound || "";
+      document.getElementById("cfg_bark_level").value = s.bark_level || "active";
+      document.getElementById("cfg_bark_group").value = s.bark_group ?? "local-onvif-nvr";
+      document.getElementById("cfg_bark_is_archive").value = String(s.bark_is_archive !== false);
+      document.getElementById("cfg_bark_icon").value = s.bark_icon || "";
+      document.getElementById("cfg_bark_jump_url").value = s.bark_jump_url || "";
       updateReplayEstimate();
     }
 
@@ -1866,6 +1980,18 @@
         full_replay_preset: document.getElementById("cfg_full_replay_preset").value,
         full_replay_max_gb: Number(document.getElementById("cfg_full_replay_max_gb").value),
         full_replay_min_free_gb: Number(document.getElementById("cfg_full_replay_min_free_gb").value),
+        bark_enabled: document.getElementById("cfg_bark_enabled").value === "true",
+        bark_url: document.getElementById("cfg_bark_url").value.trim(),
+        bark_notify_motion: document.getElementById("cfg_bark_notify_motion").value === "true",
+        bark_notify_disconnect: document.getElementById("cfg_bark_notify_disconnect").value === "true",
+        bark_notify_reconnect: document.getElementById("cfg_bark_notify_reconnect").value === "true",
+        bark_cooldown_sec: Number(document.getElementById("cfg_bark_cooldown_sec").value),
+        bark_sound: document.getElementById("cfg_bark_sound").value.trim(),
+        bark_level: document.getElementById("cfg_bark_level").value,
+        bark_group: document.getElementById("cfg_bark_group").value.trim(),
+        bark_is_archive: document.getElementById("cfg_bark_is_archive").value === "true",
+        bark_icon: document.getElementById("cfg_bark_icon").value.trim(),
+        bark_jump_url: document.getElementById("cfg_bark_jump_url").value.trim(),
       };
       const data = await postJson("/api/settings", payload);
       if (data.settings) {
@@ -1876,6 +2002,39 @@
       fetchTelemetry();
       fetchLogs();
       showToast("设置已保存并热更新生效");
+    }
+
+    async function testBarkPush() {
+      const btn = document.getElementById("barkTestBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "发送中...";
+      try {
+        const res = await fetch("/api/bark/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bark_url: document.getElementById("cfg_bark_url").value.trim(),
+            bark_sound: document.getElementById("cfg_bark_sound").value.trim(),
+            bark_level: document.getElementById("cfg_bark_level").value,
+            bark_group: document.getElementById("cfg_bark_group").value.trim(),
+            bark_is_archive: document.getElementById("cfg_bark_is_archive").value === "true",
+            bark_icon: document.getElementById("cfg_bark_icon").value.trim(),
+            bark_jump_url: document.getElementById("cfg_bark_jump_url").value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast("Bark 测试推送成功，请查看手机通知");
+        } else {
+          showToast("Bark 推送失败: " + (data.error || "未知错误"), true);
+        }
+      } catch (e) {
+        showToast("Bark 请求异常: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
     }
 
     document.addEventListener("keydown", (e) => {

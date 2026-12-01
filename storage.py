@@ -38,6 +38,18 @@ DEFAULT_SETTINGS: dict = {
     "full_replay_preset": "economy",
     "full_replay_max_gb": 16,
     "full_replay_min_free_gb": 8,
+    "bark_enabled": False,
+    "bark_url": "",
+    "bark_notify_motion": True,
+    "bark_notify_disconnect": True,
+    "bark_notify_reconnect": True,
+    "bark_cooldown_sec": 60,
+    "bark_sound": "",
+    "bark_level": "active",
+    "bark_group": "local-onvif-nvr",
+    "bark_icon": "",
+    "bark_jump_url": "",
+    "bark_is_archive": True,
 }
 
 
@@ -87,6 +99,30 @@ def _sanitize_settings(raw: dict) -> dict:
         cfg["full_replay_max_gb"] = max(2, min(200, int(raw["full_replay_max_gb"])))
     if "full_replay_min_free_gb" in raw:
         cfg["full_replay_min_free_gb"] = max(2, min(50, int(raw["full_replay_min_free_gb"])))
+    if "bark_enabled" in raw:
+        cfg["bark_enabled"] = bool(raw["bark_enabled"])
+    if "bark_url" in raw:
+        cfg["bark_url"] = str(raw["bark_url"] or "").strip()[:512]
+    if "bark_notify_motion" in raw:
+        cfg["bark_notify_motion"] = bool(raw["bark_notify_motion"])
+    if "bark_notify_disconnect" in raw:
+        cfg["bark_notify_disconnect"] = bool(raw["bark_notify_disconnect"])
+    if "bark_notify_reconnect" in raw:
+        cfg["bark_notify_reconnect"] = bool(raw["bark_notify_reconnect"])
+    if "bark_cooldown_sec" in raw:
+        cfg["bark_cooldown_sec"] = max(10, min(3600, int(raw["bark_cooldown_sec"])))
+    if "bark_sound" in raw:
+        cfg["bark_sound"] = str(raw["bark_sound"] or "").strip()[:64]
+    if raw.get("bark_level") in ("active", "timeSensitive", "passive", "critical"):
+        cfg["bark_level"] = raw["bark_level"]
+    if "bark_group" in raw:
+        cfg["bark_group"] = str(raw["bark_group"] or "").strip()[:64]
+    if "bark_icon" in raw:
+        cfg["bark_icon"] = str(raw["bark_icon"] or "").strip()[:512]
+    if "bark_jump_url" in raw:
+        cfg["bark_jump_url"] = str(raw["bark_jump_url"] or "").strip()[:512]
+    if "bark_is_archive" in raw:
+        cfg["bark_is_archive"] = bool(raw["bark_is_archive"])
     return cfg
 
 
