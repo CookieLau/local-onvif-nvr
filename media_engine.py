@@ -287,11 +287,7 @@ class FrameHub:
                 downtime = max(1, int(now - self._disconnected_at))
                 self._disconnect_notified = False
                 if self.notifier is not None:
-                    self.notifier.notify(
-                        "reconnect",
-                        "摄像头已重连恢复",
-                        f"视频流 ({self.name}) 已恢复正常（中断约 {downtime} 秒）",
-                    )
+                    self.notifier.record_reconnect(self.name)
             self._had_connected = True
         with self._stats_lock:
             self._frame_stats.append((now, len(frame)))
@@ -375,11 +371,7 @@ class FrameHub:
                     meta={"score": score},
                 )
                 if self.notifier is not None:
-                    self.notifier.notify(
-                        "motion",
-                        "侦测到画面移动",
-                        f"画面变化 {score:.1f}%，已自动开始录制告警短片。",
-                    )
+                    self.notifier.record_motion(score)
 
     def _spawn_finalize(
         self,
@@ -840,11 +832,7 @@ class FrameHub:
                     self._disconnect_notified = True
                     self._disconnected_at = time.time()
                     if self.notifier is not None:
-                        self.notifier.notify(
-                            "disconnect",
-                            "摄像头连接中断",
-                            f"主监控视频流 ({self.name}) 已断开，正在尝试自动重连...",
-                        )
+                        self.notifier.record_disconnect(self.name)
                 if self.on_demand:
                     with self._cond:
                         self._latest_frame = None
@@ -1219,11 +1207,7 @@ class WifiHealer:
             self.get_motion_hub().suppress_motion(5.0)
             self.storage.add_event("system", f"{reason}，已触发 3 秒无线软重连 ({res})")
             if self.notifier is not None:
-                self.notifier.notify(
-                    "disconnect",
-                    "已触发无线软重连",
-                    f"{reason}，已自动踢线重连摄像头 ({res})。",
-                )
+                self.notifier.record_auto_heal(reason, res)
             return {"ok": True, "result": res}
         except Exception as exc:
             self.storage.add_event("system", f"无线软重连失败: {exc}")

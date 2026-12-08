@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from bark_notifier import BarkNotifier
+from digest_engine import DailyDigestManager
 from media_engine import (
     FrameHub,
     NetworkTelemetry,
@@ -92,6 +93,7 @@ def make_handler(
     healer: WifiHealer,
     patrol: AutoPatrol,
     notifier: BarkNotifier,
+    digest_mgr: DailyDigestManager,
 ):
     stream_names = list(hubs.keys())
     raw_html = STATIC_INDEX.read_text(encoding="utf-8")
@@ -304,6 +306,8 @@ def make_handler(
                         "settings": storage.get_settings(),
                         "auto_heal": healer.auto_heal,
                         "patrol_enabled": patrol.enabled,
+                        "bark_stats": notifier.stats_snapshot(),
+                        "digest_status": digest_mgr.status_snapshot(),
                         "ptz": {
                             "x": pos["x"],
                             "y": pos["y"],
@@ -318,6 +322,17 @@ def make_handler(
                 qs = parse_qs(parsed.query)
                 category = qs.get("category", ["all"])[0]
                 self._send_json(HTTPStatus.OK, {"events": storage.list_events(category=category)})
+                return
+
+            if path == "/api/digests":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "digests": storage.list_daily_digests(),
+                        "status": digest_mgr.status_snapshot(),
+                        "bark_stats": notifier.stats_snapshot(),
+                    },
+                )
                 return
 
             if path == "/api/ptz/status":
@@ -357,6 +372,12 @@ def make_handler(
             if path.startswith("/media/exports/"):
                 name = path[len("/media/exports/") :]
                 self._serve_file_with_range(storage.exports_dir, name, "video/mp4")
+                return
+
+            if path.startswith("/media/digests/"):
+                name = path[len("/media/digests/") :]
+                ctype = "image/jpeg" if name.endswith(".jpg") else "video/mp4"
+                self._serve_file_with_range(storage.digests_dir, name, ctype)
                 return
 
             if path == "/snapshot.jpg":
@@ -443,6 +464,25 @@ def make_handler(
                 if path == "/api/bark/test":
                     res = notifier.send_test(body if isinstance(body, dict) else None)
                     status = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+                    self._send_json(status, res)
+                    return
+                if path == "/api/bark/flush":
+                    res = notifier.flush_digest_now()
+                    status = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+                    self._send_json(status, res)
+                    return
+                if path == "/api/digests/generate":
+                    mode = str(body.get("mode", "last24h"))
+                    date_str = body.get("date")
+                    hour = body.get("hour")
+                    notify_flag = bool(body.get("notify", False))
+                    res = digest_mgr.trigger_async(
+                        mode=mode,
+                        date_str=str(date_str) if date_str else None,
+                        hour=int(hour) if hour is not None else None,
+                        notify_bark=notify_flag,
+                    )
+                    status = HTTPStatus.OK if res.get("started") else HTTPStatus.CONFLICT
                     self._send_json(status, res)
                     return
                 if path == "/api/settings":
@@ -546,6 +586,11 @@ def make_handler(
                 ok = storage.delete_event_media(ev_id)
                 self._send_json(HTTPStatus.OK, {"deleted": ok})
                 return
+            if path.startswith("/api/digests/"):
+                dg_id = int(path.rsplit("/", 1)[-1])
+                ok = storage.delete_daily_digest(dg_id)
+                self._send_json(HTTPStatus.OK, {"deleted": ok})
+                return
             self.send_error(HTTPStatus.NOT_FOUND)
 
     return DashboardHandler
@@ -602,6 +647,9 @@ def main() -> int:
     state = {"motion_stream": rec_stream}
     ptz_cooldown_ref = {"sec": float(cfg["ptz_cooldown_sec"])}
     notifier = BarkNotifier(cfg)
+    notifier.start()
+    digest_mgr = DailyDigestManager(ffmpeg_bin, storage, notifier=notifier)
+    digest_mgr.start()
 
     hubs: dict[str, FrameHub] = {}
     for name in stream_list:
@@ -678,7 +726,7 @@ def main() -> int:
 
     server = ThreadingHTTPServer(
         (args.bind, args.port),
-        make_handler(hubs, get_motion_hub, apply_all_settings, ptz, storage, telemetry, sys_metrics, healer, patrol, notifier),
+        make_handler(hubs, get_motion_hub, apply_all_settings, ptz, storage, telemetry, sys_metrics, healer, patrol, notifier, digest_mgr),
     )
 
     def handle_sig(_signum, _frame) -> None:
@@ -691,6 +739,8 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        digest_mgr.stop()
+        notifier.stop()
         patrol.stop()
         healer.stop()
         telemetry.stop()

@@ -44,12 +44,20 @@ DEFAULT_SETTINGS: dict = {
     "bark_notify_disconnect": True,
     "bark_notify_reconnect": True,
     "bark_cooldown_sec": 60,
+    "bark_digest_interval_min": 120,
+    "bark_long_disconnect_sec": 120,
+    "bark_digest_skip_empty": True,
     "bark_sound": "",
     "bark_level": "active",
     "bark_group": "local-onvif-nvr",
     "bark_icon": "",
     "bark_jump_url": "",
     "bark_is_archive": True,
+    "daily_digest_enabled": True,
+    "daily_digest_hour": 8,
+    "daily_digest_max_sec": 90,
+    "daily_digest_keep_days": 14,
+    "daily_digest_notify_bark": True,
 }
 
 
@@ -111,6 +119,17 @@ def _sanitize_settings(raw: dict) -> dict:
         cfg["bark_notify_reconnect"] = bool(raw["bark_notify_reconnect"])
     if "bark_cooldown_sec" in raw:
         cfg["bark_cooldown_sec"] = max(10, min(3600, int(raw["bark_cooldown_sec"])))
+    if "bark_digest_interval_min" in raw:
+        try:
+            iv = int(raw["bark_digest_interval_min"])
+        except (TypeError, ValueError):
+            iv = 120
+        allowed_iv = (0, 30, 60, 120, 240, 360)
+        cfg["bark_digest_interval_min"] = iv if iv in allowed_iv else min(allowed_iv, key=lambda x: abs(x - iv))
+    if "bark_long_disconnect_sec" in raw:
+        cfg["bark_long_disconnect_sec"] = max(30, min(1800, int(raw["bark_long_disconnect_sec"])))
+    if "bark_digest_skip_empty" in raw:
+        cfg["bark_digest_skip_empty"] = bool(raw["bark_digest_skip_empty"])
     if "bark_sound" in raw:
         cfg["bark_sound"] = str(raw["bark_sound"] or "").strip()[:64]
     if raw.get("bark_level") in ("active", "timeSensitive", "passive", "critical"):
@@ -123,6 +142,16 @@ def _sanitize_settings(raw: dict) -> dict:
         cfg["bark_jump_url"] = str(raw["bark_jump_url"] or "").strip()[:512]
     if "bark_is_archive" in raw:
         cfg["bark_is_archive"] = bool(raw["bark_is_archive"])
+    if "daily_digest_enabled" in raw:
+        cfg["daily_digest_enabled"] = bool(raw["daily_digest_enabled"])
+    if "daily_digest_hour" in raw:
+        cfg["daily_digest_hour"] = max(0, min(23, int(raw["daily_digest_hour"])))
+    if "daily_digest_max_sec" in raw:
+        cfg["daily_digest_max_sec"] = max(30, min(300, int(raw["daily_digest_max_sec"])))
+    if "daily_digest_keep_days" in raw:
+        cfg["daily_digest_keep_days"] = max(3, min(60, int(raw["daily_digest_keep_days"])))
+    if "daily_digest_notify_bark" in raw:
+        cfg["daily_digest_notify_bark"] = bool(raw["daily_digest_notify_bark"])
     return cfg
 
 
@@ -137,10 +166,12 @@ class MonitorStorage:
         self.continuous_dir = self.data_dir / "continuous"
         self.continuous_staging_dir = self.continuous_dir / ".staging"
         self.exports_dir = self.data_dir / "exports"
+        self.digests_dir = self.data_dir / "digests"
         self.recordings_dir.mkdir(parents=True, exist_ok=True)
         self.snapshots_dir.mkdir(parents=True, exist_ok=True)
         self.continuous_staging_dir.mkdir(parents=True, exist_ok=True)
         self.exports_dir.mkdir(parents=True, exist_ok=True)
+        self.digests_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "monitor.db"
         self._lock = threading.Lock()
         self._init_db()
@@ -216,6 +247,31 @@ class MonitorStorage:
                 )
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_cont_time ON continuous_segments(date_str, start_ts ASC)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS daily_digests (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        digest_key TEXT NOT NULL UNIQUE,
+                        label TEXT NOT NULL,
+                        start_ts REAL NOT NULL,
+                        end_ts REAL NOT NULL,
+                        created_at REAL NOT NULL,
+                        file_name TEXT,
+                        thumb_name TEXT,
+                        clip_count INTEGER NOT NULL DEFAULT 0,
+                        source_duration_sec REAL NOT NULL DEFAULT 0.0,
+                        output_duration_sec REAL NOT NULL DEFAULT 0.0,
+                        speed_factor REAL NOT NULL DEFAULT 1.0,
+                        size_bytes INTEGER NOT NULL DEFAULT 0,
+                        peak_score REAL NOT NULL DEFAULT 0.0,
+                        hourly_counts_json TEXT NOT NULL DEFAULT '[]',
+                        status TEXT NOT NULL DEFAULT 'ready'
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_digests_end ON daily_digests(end_ts DESC)"
                 )
                 conn.commit()
 
@@ -803,3 +859,191 @@ class MonitorStorage:
                 except OSError:
                     pass
         return removed_names
+
+    # --- Daily Motion Digest storage helpers ---
+
+    def get_motion_clips_in_range(self, start_ts: float, end_ts: float) -> list[dict]:
+        """Return existing motion video clips within [start_ts, end_ts), ordered chronologically."""
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT id, ts, media_file, thumb_file, duration_sec, meta_json
+                    FROM events
+                    WHERE category = 'motion'
+                      AND media_type = 'video'
+                      AND media_file IS NOT NULL
+                      AND ts >= ?
+                      AND ts < ?
+                    ORDER BY ts ASC, id ASC
+                    """,
+                    (float(start_ts), float(end_ts)),
+                ).fetchall()
+        clips: list[dict] = []
+        for r in rows:
+            p = self.recordings_dir / r["media_file"]
+            if not p.is_file() or p.stat().st_size < 1024:
+                continue
+            meta = {}
+            try:
+                meta = json.loads(r["meta_json"] or "{}")
+            except Exception:
+                pass
+            thumb_path = (
+                str(self.recordings_dir / r["thumb_file"])
+                if r["thumb_file"] and (self.recordings_dir / r["thumb_file"]).is_file()
+                else None
+            )
+            clips.append(
+                {
+                    "id": int(r["id"]),
+                    "ts": float(r["ts"]),
+                    "file_name": r["media_file"],
+                    "path": str(p),
+                    "thumb_path": thumb_path,
+                    "duration_sec": float(r["duration_sec"] or 5.0),
+                    "peak_score": float(meta.get("peak_score", meta.get("score", 0.0)) or 0.0),
+                }
+            )
+        return clips
+
+    def has_daily_digest(self, digest_key: str) -> bool:
+        with self._lock:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM daily_digests WHERE digest_key = ?",
+                    (digest_key,),
+                ).fetchone()
+        return row is not None
+
+    def save_daily_digest(
+        self,
+        *,
+        digest_key: str,
+        label: str,
+        start_ts: float,
+        end_ts: float,
+        file_name: str | None,
+        thumb_name: str | None,
+        clip_count: int,
+        source_duration_sec: float,
+        output_duration_sec: float,
+        speed_factor: float,
+        size_bytes: int,
+        peak_score: float,
+        hourly_counts: list[dict],
+        status: str = "ready",
+    ) -> dict:
+        now = time.time()
+        hourly_json = json.dumps(hourly_counts, ensure_ascii=False)
+        with self._lock:
+            with self._connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO daily_digests (
+                        digest_key, label, start_ts, end_ts, created_at,
+                        file_name, thumb_name, clip_count, source_duration_sec,
+                        output_duration_sec, speed_factor, size_bytes, peak_score,
+                        hourly_counts_json, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(digest_key) DO UPDATE SET
+                        label = excluded.label,
+                        start_ts = excluded.start_ts,
+                        end_ts = excluded.end_ts,
+                        created_at = excluded.created_at,
+                        file_name = excluded.file_name,
+                        thumb_name = excluded.thumb_name,
+                        clip_count = excluded.clip_count,
+                        source_duration_sec = excluded.source_duration_sec,
+                        output_duration_sec = excluded.output_duration_sec,
+                        speed_factor = excluded.speed_factor,
+                        size_bytes = excluded.size_bytes,
+                        peak_score = excluded.peak_score,
+                        hourly_counts_json = excluded.hourly_counts_json,
+                        status = excluded.status
+                    """,
+                    (
+                        digest_key,
+                        label,
+                        float(start_ts),
+                        float(end_ts),
+                        now,
+                        file_name,
+                        thumb_name,
+                        int(clip_count),
+                        round(float(source_duration_sec), 1),
+                        round(float(output_duration_sec), 1),
+                        round(float(speed_factor), 2),
+                        int(size_bytes),
+                        round(float(peak_score), 2),
+                        hourly_json,
+                        status,
+                    ),
+                )
+                row = conn.execute(
+                    "SELECT * FROM daily_digests WHERE digest_key = ?",
+                    (digest_key,),
+                ).fetchone()
+                conn.commit()
+        return self._format_digest_row(row)
+
+    def _format_digest_row(self, row: sqlite3.Row) -> dict:
+        item = dict(row)
+        try:
+            item["hourly_counts"] = json.loads(item.pop("hourly_counts_json") or "[]")
+        except Exception:
+            item["hourly_counts"] = []
+        fn = item.get("file_name")
+        tn = item.get("thumb_name")
+        item["media_exists"] = bool(fn and (self.digests_dir / fn).is_file())
+        item["thumb_exists"] = bool(tn and (self.digests_dir / tn).is_file())
+        item["video_url"] = f"/media/digests/{fn}" if item["media_exists"] else None
+        item["thumb_url"] = f"/media/digests/{tn}" if item["thumb_exists"] else None
+        item["size_mb"] = round((item.get("size_bytes") or 0) / (1024 * 1024), 2)
+        return item
+
+    def list_daily_digests(self, limit: int = 30) -> list[dict]:
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    "SELECT * FROM daily_digests ORDER BY end_ts DESC, created_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [self._format_digest_row(r) for r in rows]
+
+    def delete_daily_digest(self, digest_id: int) -> bool:
+        with self._lock:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT file_name, thumb_name FROM daily_digests WHERE id = ?",
+                    (digest_id,),
+                ).fetchone()
+                if not row:
+                    return False
+                if row["file_name"]:
+                    (self.digests_dir / row["file_name"]).unlink(missing_ok=True)
+                if row["thumb_name"]:
+                    (self.digests_dir / row["thumb_name"]).unlink(missing_ok=True)
+                conn.execute("DELETE FROM daily_digests WHERE id = ?", (digest_id,))
+                conn.commit()
+                return True
+
+    def prune_daily_digests(self, keep_days: int = 14) -> list[str]:
+        cutoff = time.time() - max(3, int(keep_days)) * 86400.0
+        removed: list[str] = []
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    "SELECT id, file_name, thumb_name FROM daily_digests WHERE end_ts < ?",
+                    (cutoff,),
+                ).fetchall()
+                for r in rows:
+                    if r["file_name"]:
+                        (self.digests_dir / r["file_name"]).unlink(missing_ok=True)
+                        removed.append(r["file_name"])
+                    if r["thumb_name"]:
+                        (self.digests_dir / r["thumb_name"]).unlink(missing_ok=True)
+                    conn.execute("DELETE FROM daily_digests WHERE id = ?", (r["id"],))
+                if rows:
+                    conn.commit()
+        return removed
