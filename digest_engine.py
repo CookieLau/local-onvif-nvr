@@ -29,7 +29,8 @@ def _fmt_duration(seconds: float) -> str:
     return f"{hrs}小时{mins}分" if mins else f"{hrs}小时"
 
 
-def _probe_video_resolution(ffprobe_bin: str, path: str) -> tuple[int, int] | None:
+def _probe_video_info(ffprobe_bin: str, path: str) -> tuple[int, int, float] | None:
+    """Return (width, height, fps) for a video file using ffprobe."""
     if not Path(ffprobe_bin).is_file():
         return None
     try:
@@ -41,19 +42,55 @@ def _probe_video_resolution(ffprobe_bin: str, path: str) -> tuple[int, int] | No
                 "-select_streams",
                 "v:0",
                 "-show_entries",
-                "stream=width,height",
+                "stream=width,height,avg_frame_rate",
                 "-of",
-                "csv=s=x:p=0",
+                "csv=s=,:p=0",
                 path,
             ],
             capture_output=True,
             text=True,
             timeout=5,
         )
-        if res.returncode == 0:
-            raw = res.stdout.strip().splitlines()[0]
-            w_s, h_s = raw.split("x", 1)
-            return (int(w_s), int(h_s))
+        if res.returncode == 0 and res.stdout.strip():
+            parts = res.stdout.strip().splitlines()[0].split(",")
+            w, h = int(parts[0]), int(parts[1])
+            fps = 6.0
+            if len(parts) >= 3 and parts[2]:
+                if "/" in parts[2]:
+                    num, den = parts[2].split("/", 1)
+                    if float(den) > 0:
+                        fps = float(num) / float(den)
+                else:
+                    fps = float(parts[2])
+            fps = max(4.0, min(15.0, round(fps, 2)))
+            return (w, h, fps)
+    except Exception:
+        pass
+    return None
+
+
+def _probe_video_duration(ffprobe_bin: str, path: Path) -> float | None:
+    """Return actual duration in seconds via ffprobe."""
+    if not Path(ffprobe_bin).is_file():
+        return None
+    try:
+        res = subprocess.run(
+            [
+                ffprobe_bin,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return round(max(0.1, float(res.stdout.strip())), 1)
     except Exception:
         pass
     return None
@@ -310,7 +347,8 @@ class DailyDigestManager:
             if not thumb_path.is_file():
                 thumb_name = None
 
-            out_duration = round(total_src_sec / speed_factor, 1)
+            probed_dur = _probe_video_duration(self.ffprobe_bin, out_path)
+            out_duration = probed_dur if probed_dur is not None else round(total_src_sec / speed_factor, 1)
             size_bytes = out_path.stat().st_size
 
             rec = self.storage.save_daily_digest(
@@ -373,13 +411,17 @@ class DailyDigestManager:
         speed_factor: float,
         crf: int,
     ) -> None:
-        # Check if all clips have matching resolution so we can use fast concat demuxer
+        # Probe clip resolutions & fps; always run mpdecimate to drop frozen/identical frames
         resolutions = set()
+        fps_values: list[float] = []
         for c in clips:
-            r = _probe_video_resolution(self.ffprobe_bin, c["path"])
-            if r:
-                resolutions.add(r)
+            info = _probe_video_info(self.ffprobe_bin, c["path"])
+            if info:
+                resolutions.add((info[0], info[1]))
+                fps_values.append(info[2])
         uniform_res = len(resolutions) <= 1
+        base_fps = sorted(fps_values)[len(fps_values) // 2] if fps_values else 6.0
+        dedup_filter = "mpdecimate=hi=256:lo=128:frac=0.05:max=0"
 
         if uniform_res:
             list_path = self.storage.digests_dir / f".concat_{int(time.time() * 1000)}.txt"
@@ -389,6 +431,12 @@ class DailyDigestManager:
                 lines.append(f"file '{escaped}'")
             list_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
             try:
+                if speed_factor <= 1.05:
+                    vf = f"{dedup_filter},setpts=N/({base_fps:.2f}*TB)"
+                    out_fps_args = ["-r", f"{base_fps:.2f}"]
+                else:
+                    vf = f"{dedup_filter},setpts=N/({base_fps:.2f}*TB),setpts=PTS/{speed_factor:.2f},fps=12"
+                    out_fps_args = []
                 cmd = [
                     self.ffmpeg_bin,
                     "-y",
@@ -402,66 +450,24 @@ class DailyDigestManager:
                     "-i",
                     str(list_path),
                     "-an",
+                    "-vf",
+                    vf,
+                    *out_fps_args,
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    str(crf),
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                    str(out_path),
                 ]
-                if speed_factor <= 1.05:
-                    cmd += [
-                        "-c:v",
-                        "copy",
-                        "-movflags",
-                        "+faststart",
-                        str(out_path),
-                    ]
-                else:
-                    vf = f"setpts=PTS/{speed_factor:.2f},fps=12"
-                    cmd += [
-                        "-vf",
-                        vf,
-                        "-c:v",
-                        "libx264",
-                        "-preset",
-                        "veryfast",
-                        "-crf",
-                        str(crf),
-                        "-pix_fmt",
-                        "yuv420p",
-                        "-movflags",
-                        "+faststart",
-                        str(out_path),
-                    ]
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
                 if res.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 1024:
                     return
-                # Fallback to re-encode with uniform scale if stream copy failed
-                if speed_factor <= 1.05:
-                    cmd_re = [
-                        self.ffmpeg_bin,
-                        "-y",
-                        "-hide_banner",
-                        "-loglevel",
-                        "error",
-                        "-f",
-                        "concat",
-                        "-safe",
-                        "0",
-                        "-i",
-                        str(list_path),
-                        "-an",
-                        "-c:v",
-                        "libx264",
-                        "-preset",
-                        "veryfast",
-                        "-crf",
-                        str(crf),
-                        "-pix_fmt",
-                        "yuv420p",
-                        "-movflags",
-                        "+faststart",
-                        str(out_path),
-                    ]
-                    res2 = subprocess.run(cmd_re, capture_output=True, text=True, timeout=300)
-                    if res2.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 1024:
-                        return
-                    raise RuntimeError(res2.stderr.strip() or "ffmpeg 合成失败")
                 raise RuntimeError(res.stderr.strip() or "ffmpeg 合成失败")
             finally:
                 list_path.unlink(missing_ok=True)
@@ -474,10 +480,16 @@ class DailyDigestManager:
                 norm_lines = []
                 for idx, c in enumerate(clips):
                     seg_out = norm_dir / f"seg_{idx:04d}.mp4"
-                    vf_parts = ["scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2"]
+                    vf_parts = [
+                        "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2",
+                        dedup_filter,
+                        f"setpts=N/({base_fps:.2f}*TB)",
+                    ]
                     if speed_factor > 1.05:
                         vf_parts.append(f"setpts=PTS/{speed_factor:.2f}")
-                    vf_parts.append("fps=12")
+                        vf_parts.append("fps=12")
+                    else:
+                        vf_parts.append(f"fps={base_fps:.2f}")
                     cmd_seg = [
                         self.ffmpeg_bin,
                         "-y",
